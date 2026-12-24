@@ -1,0 +1,1349 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Kill Shot Legacy – Remake</title>
+<meta name="description" content="A first-person Wild West shooter in your browser. Duck behind cover, clear the outlaws and take down four bosses.">
+<meta name="theme-color" content="#1b110a">
+<link rel="canonical" href="https://ckfoo-web.github.io/kill-shot-legacy/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Kill Shot Legacy – Remake">
+<meta property="og:description" content="A first-person Wild West shooter in your browser. Duck behind cover, clear the outlaws and take down four bosses.">
+<meta property="og:url" content="https://ckfoo-web.github.io/kill-shot-legacy/">
+<meta property="og:image" content="https://ckfoo-web.github.io/kill-shot-legacy/_asset/ui/icon-512.png">
+<link rel="icon" type="image/png" sizes="32x32" href="_asset/ui/favicon-32.png">
+<link rel="icon" type="image/png" sizes="64x64" href="_asset/ui/favicon-64.png">
+<link rel="icon" type="image/png" sizes="512x512" href="_asset/ui/icon-512.png">
+<link rel="apple-touch-icon" href="_asset/ui/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Rye&family=Roboto:ital,wght@0,400;0,700;0,900;1,400&display=swap" rel="stylesheet">
+<style>
+  :root { --gold:#f4c35a; --red:#e2453c; }
+  html,body { margin:0; height:100%; overflow:hidden; background:#000; font-family: Georgia, 'Times New Roman', serif; touch-action:none; user-select:none; -webkit-user-select:none; }
+  canvas { display:block; cursor: none; }   /* the HUD draws a dynamic crosshair */
+  #credits-link { font:600 12px/1 Cinzel,Georgia,serif; color:rgba(255,255,255,.55); letter-spacing:.06em; text-decoration:none; padding:8px 0; } #credits-link:hover, #credits-link:focus-visible { color:#fff; text-decoration:underline; }
+  /* ---------- game over ---------- */
+  #overlay { position:fixed; inset:0; z-index:20; display:none; flex-direction:column; align-items:center; justify-content:center; background:rgba(16,10,6,.86); color:#f6e7c8; text-align:center; padding:16px; cursor:default; }
+  #overlay h1 { font-family:'Cinzel',Georgia,serif; font-size:clamp(34px,7vw,64px); margin:0 0 8px; color:var(--gold); letter-spacing:3px; }
+  #overlay .row { display:flex; gap:14px; flex-wrap:wrap; justify-content:center; }
+  #overlay button.ghost { background:transparent; border-color:rgba(244,195,90,.55); color:#e9dcc2; }
+  #overlay p { max-width:520px; font-size:18px; line-height:1.5; margin:6px 0; }
+  #overlay button { margin-top:20px; font:bold 24px Georgia,serif; padding:14px 40px; border-radius:12px; border:3px solid var(--gold); background:#7a3b12; color:#fff3d6; cursor:pointer; }
+  #overlay button:disabled { opacity:.5; cursor:wait; }
+  /* ---- result screen: wood board + RESULT header + metal buttons (art in _asset/ui) ----
+     Everything inside .rs is placed in % of the board and sized in cqw, so it scales as one picture. */
+  #overlay.result { background:rgba(22,14,8,.62); padding:0; }
+  #overlay .rs { position:relative; container-type:inline-size; width:min(800px, 92vw, 104vh); padding:15.6% 0 3.4%; box-sizing:content-box; margin-bottom:10vh;   /* sits a bit above centre */
+    font-family:'Roboto','Segoe UI',Arial,sans-serif; color:#f3e2c4; animation:rsIn .45s cubic-bezier(.2,1.3,.4,1) both; }
+  #overlay .rs .board { position:relative; aspect-ratio:807/482; background:url('_asset/ui/result_board.png') center/100% 100% no-repeat;
+    filter:drop-shadow(0 1.4cqw 2.4cqw rgba(0,0,0,.6)); }
+  #overlay .rs .head { position:absolute; left:50%; top:-26.5%; width:58%; transform:translateX(-50%); pointer-events:none;
+    filter:drop-shadow(0 .8cqw 1.2cqw rgba(0,0,0,.55)); }
+  #overlay .rs .score { position:absolute; left:0; right:0; top:39.6%; transform:translateY(-50%); display:flex; align-items:baseline; justify-content:center; gap:2.2cqw; }
+  #overlay .rs .score span { font-size:4.3cqw; color:#f0dcbc; text-shadow:0 .3cqw .5cqw rgba(0,0,0,.55); }
+  #overlay .rs .score b { font-size:9.2cqw; font-weight:900; line-height:1; letter-spacing:-.02em;
+    background:linear-gradient(#fff2a8 10%, #ffd24a 50%, #f0a71c 90%); -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter:drop-shadow(0 .35cqw 0 #5a2c0c) drop-shadow(0 .5cqw .8cqw rgba(0,0,0,.5)); }
+  #overlay .rs .stats { position:absolute; left:12.8%; width:74.4%; top:51.3%; height:17.8%; display:flex; align-items:center;
+    background:url('_asset/ui/result_strip.png') center/100% 100% no-repeat; }
+  #overlay .rs .stats > div { flex:1; display:flex; align-items:center; justify-content:center; gap:1.2cqw; position:relative; }
+  #overlay .rs .stats > div + div::before { content:''; position:absolute; left:0; top:22%; bottom:22%; width:1px; background:rgba(240,215,170,.35); }
+  #overlay .rs .stats b { font-size:6.2cqw; font-weight:400; line-height:1; color:#ffcf3e; text-shadow:0 .3cqw .4cqw rgba(0,0,0,.5); }
+  #overlay .rs .stats i { font-style:normal; font-size:2.75cqw; line-height:1.05; text-align:left; color:#f3e2c4; }
+  #overlay .rs .acc { position:absolute; left:0; right:0; top:75%; transform:translateY(-50%); text-align:center; font-size:3.3cqw; font-style:italic;
+    color:#f0dcbc; text-shadow:0 .25cqw .4cqw rgba(0,0,0,.6); }
+  #overlay .rs .btns { position:absolute; left:0; right:0; top:93.4%; transform:translateY(-50%); display:flex; justify-content:center; gap:4.4cqw; }
+  #overlay .rs .btns button { all:unset; cursor:pointer; width:25.6%; aspect-ratio:420/186; background:center/100% 100% no-repeat;
+    filter:drop-shadow(0 .5cqw .8cqw rgba(0,0,0,.55)); transition:transform .12s, filter .12s; }
+  #overlay .rs .btns .again { background-image:url('_asset/ui/btn_retry.png'); }
+  #overlay .rs .btns .next { background-image:url('_asset/ui/btn_next.png'); }
+  #overlay .rs .btns button:hover, #overlay .rs .btns button:focus-visible { transform:scale(1.06); filter:drop-shadow(0 .5cqw .8cqw rgba(0,0,0,.55)) brightness(1.12); }
+  #overlay .rs .btns button:active { transform:scale(.96); }
+  @keyframes rsIn { from { opacity:0; transform:scale(.86); } }
+  body.result-on #hud, body.result-on #xhair, body.result-on #cover-shade, body.result-on #crisis-edge, body.result-on #hurt { visibility:hidden; }
+  #overlay button { font-family:'Cinzel',Georgia,serif; letter-spacing:1px; }
+
+  /* ---------- main menu ---------- */
+  body.in-menu #hud, body.in-menu #xhair, body.in-menu #cover-shade, body.in-menu #crisis-edge, body.in-menu #hurt { display:none !important; }
+  #menu { position:fixed; inset:0; z-index:20; cursor:default; color:#f2ece0; font-family:'Cinzel',Georgia,serif; }
+  #menu[hidden] { display:none; }
+  #menu .shade { position:absolute; inset:0; pointer-events:none;
+    background:
+      linear-gradient(90deg, rgba(8,5,3,.9) 0%, rgba(8,5,3,.7) 22%, rgba(8,5,3,.28) 46%, rgba(8,5,3,0) 68%),
+      radial-gradient(ellipse 85% 80% at 62% 45%, rgba(0,0,0,0) 45%, rgba(0,0,0,.5) 100%),
+      rgba(26,17,9,.22); }
+  /* layout measured from the reference shot (1920x1080): logo 148px from the left, 145px down, 652px wide;
+     menu items start ~60% down the screen */
+  #menu .col { position:absolute; left:clamp(20px,7.7vw,170px); top:0; bottom:0; width:clamp(240px,min(34vw,76vh),700px); }
+  #menu .logo { margin-top:clamp(20px,13.4vh,170px); }
+  /* the logo file has empty margins: show only its 1720x989 artwork */
+  #menu .logo { width:100%; aspect-ratio:1720/989; background:url('_asset/ui/logo.webp') 50.714% 52.577% / 116.279% auto no-repeat;
+    filter:drop-shadow(0 8px 20px rgba(0,0,0,.65)); }
+  #menu nav { position:absolute; left:0; top:68.5vh; display:flex; flex-direction:column; align-items:flex-start; gap:clamp(6px,1.6vh,22px); }
+  #menu .item { all:unset; box-sizing:border-box; position:relative; cursor:pointer; padding:4px 0; font-family:'Cinzel',Georgia,serif; font-weight:600;
+    font-size:clamp(18px,1.8vw,36px); letter-spacing:.04em; color:#685e49; text-shadow:0 2px 8px rgba(0,0,0,.75);
+    transition:color .18s, padding-left .18s; }
+  #menu .item::before { content:''; position:absolute; left:0; top:50%; width:3px; height:1.05em; background:#f4efe6; border-radius:1px;
+    transform:translateY(-50%) scaleY(0); transition:transform .18s; box-shadow:0 0 8px rgba(255,240,210,.35); }
+  #menu .item.sel { color:#ffffff; padding-left:clamp(20px,1.5vw,28px); }
+  #menu .item.sel::before { transform:translateY(-50%) scaleY(1); }
+  #menu .item:disabled { cursor:wait; opacity:.4; }
+  #menu .item:focus, #menu .item:focus-visible { outline:none; }
+  #progress { margin-top:18px; min-height:1.2em; font:14px Georgia,serif; letter-spacing:1px; color:#b9ab92; }
+  /* best score: under the logo - small label, then the big number with the area beside it */
+  #best-score { position:absolute; left:0; top:52.5vh; font-family:'Cinzel',Georgia,serif; color:#ffffff; text-shadow:0 2px 10px rgba(0,0,0,.6); pointer-events:none; line-height:1; white-space:nowrap; }
+  #best-score .lbl { font-weight:600; font-size:clamp(12px,1.25vw,24px); letter-spacing:.02em; color:#ffffff; margin-bottom:.6em; }
+  /* band behind the best score: #867257 at 80% transparency, from the screen's left edge, fading out on the right */
+  #best-score { isolation:isolate; }
+  #best-score::before { content:''; position:absolute; z-index:-1; top:-2.6vh; bottom:-2.8vh; left:calc(-1 * clamp(20px,7.7vw,170px)); width:55vw;
+    background:linear-gradient(90deg, rgba(134,114,87,.2) 0%, rgba(134,114,87,.2) 62%, rgba(134,114,87,0) 100%); }
+  #best-score:empty { display:none; }   /* no saved score yet: hide the band too */
+  #best-score .row { display:flex; align-items:center; gap:clamp(10px,1.2vw,24px); }
+  #best-score .num { font-weight:700; font-size:clamp(28px,2.9vw,56px); letter-spacing:.01em; }
+  #best-score .area { font-weight:700; font-size:clamp(14px,1.5vw,29px); color:#ffffff; }
+  /* fullscreen toggle, top-left */
+  #fs-btn { all:unset; position:absolute; left:clamp(16px,2vw,40px); top:clamp(16px,3.7vh,40px); width:clamp(30px,2.3vw,44px); height:clamp(30px,2.3vw,44px); cursor:pointer;
+    color:#cfc6b8; opacity:.4; transition:opacity .15s, color .15s, transform .15s; z-index:2; }
+  #fs-btn:hover, #fs-btn:focus-visible { opacity:1; color:#fff; transform:scale(1.08); }
+  #fs-btn svg { width:100%; height:100%; display:block; filter:drop-shadow(0 2px 4px rgba(0,0,0,.6)); }
+  #fs-btn .shrink { display:none; } #fs-btn.on .grow { display:none; } #fs-btn.on .shrink { display:block; }
+  /* options panel */
+  #options { position:fixed; inset:0; z-index:30; display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(0,0,0,.6); cursor:default; opacity:0; transition:opacity .2s; }
+  #options[hidden] { display:none; }
+  #options.open { opacity:1; }
+  #options .panel { position:relative; width:min(460px,100%); box-sizing:border-box; padding:clamp(20px,3vw,34px); background:linear-gradient(180deg,#2b1b10 0%,#1b110a 100%);
+    border:1px solid rgba(233,194,122,.45); border-radius:10px; box-shadow:0 24px 60px rgba(0,0,0,.7); color:#efe3cc; font:15px/1.5 Georgia,serif; }
+  #options h2 { margin:0 0 18px; font:700 clamp(22px,3vw,30px) 'Cinzel',Georgia,serif; letter-spacing:.06em; color:#e9c27a; text-align:center; }
+  #options .opt { all:unset; box-sizing:border-box; display:flex; align-items:center; justify-content:space-between; width:100%; padding:12px 14px; margin:6px 0; border-radius:8px; cursor:pointer;
+    font:600 18px 'Cinzel',Georgia,serif; letter-spacing:.04em; color:#efe3cc; background:rgba(255,255,255,.04); border:1px solid transparent; }
+  #options .opt:hover, #options .opt:focus-visible, #options .opt.sel { border-color:rgba(255,211,90,.6); background:rgba(255,211,90,.08); }
+  #options .sw { position:relative; width:64px; height:28px; border-radius:14px; background:#4a3a2c; transition:background .15s; flex:none; }
+  #options .sw::after { content:'OFF'; position:absolute; right:9px; top:50%; transform:translateY(-50%); font:700 11px system-ui,sans-serif; color:#cbb89a; }
+  #options .sw i { position:absolute; left:3px; top:3px; width:22px; height:22px; border-radius:50%; background:#d8cbb4; transition:left .15s; }
+  #options .opt[aria-checked="true"] .sw { background:#c9861f; }
+  #options .opt[aria-checked="true"] .sw::after { content:'ON'; left:10px; right:auto; color:#fff6df; }
+  #options .opt[aria-checked="true"] .sw i { left:39px; background:#fff6df; }
+  #options .ok { display:block; margin:20px auto 0; padding:10px 38px; font:600 17px 'Cinzel',Georgia,serif; letter-spacing:.08em; color:#1b110a;
+    background:linear-gradient(#f4d58e,#d9a64a); border:0; border-radius:6px; cursor:pointer; }
+  #options .ok:focus, #options .ok:focus-visible { outline:none; box-shadow:0 0 0 2px #fff3d6; }
+  @media (max-width:600px) { #best-score { position:relative; top:auto; margin-top:3.5vh; } #best-score::before { left:-16px; width:100vw; top:-1.6vh; bottom:-1.8vh; } }
+  /* slow-motion finisher: cinema bars + punchier colour; Deadeye: warm sepia + vignette */
+  #cine::before, #cine::after { content:''; position:fixed; left:0; right:0; height:0; background:#000; pointer-events:none; transition:height .2s ease-out; }
+  #cine::before { top:0; } #cine::after { bottom:0; }
+  body.slowmo #cine::before, body.slowmo #cine::after { height:6vh; }
+  body.slowmo > canvas { filter:saturate(1.3) contrast(1.08); }
+  body.deadeye > canvas { filter:sepia(.55) saturate(1.45) contrast(1.08); }
+  #deadeye-fx { position:fixed; inset:0; pointer-events:none; opacity:0; transition:opacity .25s;
+    background:radial-gradient(ellipse at center, rgba(0,0,0,0) 52%, rgba(110,52,8,.6) 100%); }
+  body.deadeye #deadeye-fx { opacity:1; }
+  /* area reward: pick 1 of 3 upgrades */
+  #reward { position:fixed; inset:0; z-index:22; display:flex; align-items:center; justify-content:center; background:rgba(12,8,4,.66); cursor:default; opacity:0; transition:opacity .25s; }
+  #reward[hidden] { display:none; }
+  #reward.open { opacity:1; }
+  #reward .rw { text-align:center; color:#efe3cc; font:15px Georgia,serif; padding:16px; }
+  #reward h2 { margin:0; font:700 clamp(26px,4vw,44px) 'Cinzel',Georgia,serif; color:#e9c27a; letter-spacing:.08em; text-shadow:0 3px 10px #000; }
+  #reward p { margin:6px 0 24px; color:#cdbd9f; }
+  #reward .cards { display:flex; gap:clamp(10px,2vw,26px); justify-content:center; flex-wrap:wrap; }
+  #reward .card { all:unset; box-sizing:border-box; cursor:pointer; width:clamp(170px,20vw,240px); min-height:230px; padding:22px 16px 14px; border-radius:12px;
+    background:linear-gradient(180deg,#3a2414,#1e130a); border:2px solid rgba(233,194,122,.45); box-shadow:0 14px 34px rgba(0,0,0,.6);
+    display:flex; flex-direction:column; align-items:center; gap:10px; transition:transform .15s, border-color .15s, box-shadow .15s; }
+  #reward .card:hover, #reward .card:focus-visible { transform:translateY(-6px); border-color:#ffd35a; box-shadow:0 18px 40px rgba(0,0,0,.7), 0 0 22px rgba(255,211,90,.35); }
+  #reward .card .ic { font-size:44px; line-height:1; color:#ffd35a; text-shadow:0 0 14px rgba(255,200,80,.5); font-family:'Segoe UI Symbol',Georgia,serif; }
+  #reward .card .nm { font:700 19px 'Cinzel',Georgia,serif; color:#f6e7c8; letter-spacing:.04em; }
+  #reward .card .tx { font-size:15px; line-height:1.4; color:#d8c8a8; }
+  #reward .card .key { margin-top:auto; font:12px system-ui,sans-serif; color:#9c8c70; }
+  #overlay .rs .newbest { position:absolute; left:50%; top:30.5%; transform:translate(-50%,-50%) rotate(-4deg); font:900 3.3cqw 'Cinzel',Georgia,serif; letter-spacing:.06em;
+    color:#ffd35a; text-shadow:0 .3cqw .6cqw rgba(0,0,0,.7), 0 0 1.6cqw rgba(255,200,60,.6); animation:nbPulse .6s ease-in-out infinite alternate; }
+  @keyframes nbPulse { from { transform:translate(-50%,-50%) rotate(-4deg) scale(1) } to { transform:translate(-50%,-50%) rotate(-4deg) scale(1.08) } }
+  #fade { position:fixed; inset:0; z-index:15; background:#000; opacity:1; pointer-events:none; transition:opacity .9s ease; }
+  #fade.clear { opacity:0; }
+
+  /* ---------- tutorial popup ---------- */
+  #tutorial { position:fixed; inset:0; z-index:30; display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(0,0,0,.6);
+    cursor:default; opacity:0; transition:opacity .2s; }
+  #tutorial[hidden] { display:none; }
+  #tutorial.open { opacity:1; }
+  #tutorial .panel { position:relative; width:min(880px,100%); max-height:min(86vh,760px); overflow:auto; box-sizing:border-box; padding:clamp(18px,3vw,34px);
+    background:linear-gradient(180deg,#2b1b10 0%,#1b110a 100%); border:1px solid rgba(233,194,122,.45); border-radius:10px;
+    box-shadow:0 24px 60px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,230,180,.08); color:#efe3cc; font:15px/1.55 Georgia,serif;
+    transform:translateY(10px) scale(.98); transition:transform .2s; touch-action:pan-y; scrollbar-width:none; -ms-overflow-style:none; }
+  #tutorial .panel::-webkit-scrollbar { display:none; }
+  #tutorial.open .panel { transform:none; }
+  #tutorial h2 { margin:0 0 4px; font:700 clamp(22px,3vw,32px) 'Cinzel',Georgia,serif; letter-spacing:.06em; color:#e9c27a; text-align:center; }
+  #tutorial .sub { margin:0 0 20px; text-align:center; color:#b9ab92; font-size:14px; }
+  #tutorial .grid { display:grid; grid-template-columns:1fr 1fr; gap:14px 26px; }
+  #tutorial section { min-width:0; }
+  #tutorial section.wide { grid-column:1 / -1; }
+  #tutorial h3 { margin:0 0 6px; font:600 15px 'Cinzel',Georgia,serif; letter-spacing:.08em; color:#e9c27a; border-bottom:1px solid rgba(233,194,122,.22); padding-bottom:4px; }
+  #tutorial ul { margin:0; padding:0; list-style:none; }
+  #tutorial li { margin:5px 0; }
+  #tutorial kbd { display:inline-block; min-width:1.2em; padding:0 6px; margin-right:2px; border:1px solid rgba(255,255,255,.3); border-bottom-width:2px; border-radius:4px;
+    background:rgba(255,255,255,.07); font:12px/1.6 system-ui,sans-serif; color:#fff; text-align:center; }
+  #tutorial .red { color:#ff5a48; font-weight:bold; }
+  #tutorial .gold { color:#f4c35a; font-weight:bold; }
+  #tutorial .touch { color:#b9ab92; font-size:13.5px; }
+  #tutorial .ok { display:block; margin:22px auto 0; padding:10px 38px; font:600 17px 'Cinzel',Georgia,serif; letter-spacing:.08em; color:#1b110a;
+    background:linear-gradient(#f4d58e,#d9a64a); border:0; border-radius:6px; cursor:pointer; }
+  #tutorial .ok:focus, #tutorial .ok:focus-visible, #tutorial .x:focus, #tutorial .x:focus-visible { outline:none; }
+  #tutorial .x { position:absolute; top:10px; right:12px; width:34px; height:34px; border:0; border-radius:50%; background:transparent; color:#cdbd9f; font:24px/1 Georgia,serif; cursor:pointer; }
+  #tutorial .x:hover { background:rgba(255,255,255,.08); color:#fff; }
+  @media (max-width:720px) { #tutorial .grid { grid-template-columns:1fr; } }
+  @media (max-width:600px) {
+    #menu .shade { background:linear-gradient(180deg, rgba(8,5,3,.82) 0%, rgba(8,5,3,.55) 55%, rgba(8,5,3,.25) 100%), rgba(26,17,9,.2); }
+    #menu .col { left:16px; right:16px; width:auto; max-width:420px; }
+    #menu nav { position:relative; top:auto; margin-top:3vh; }
+    #menu .item { font-size:20px; }
+  }
+</style>
+</head>
+<body>
+<div id="deadeye-fx"></div>
+<div id="cine"></div>
+<div id="hud"></div>
+<div id="fade"></div>
+<div id="menu">
+  <div class="shade"></div>
+  <div class="col">
+    <div class="logo" role="img" aria-label="Kill Shot Legacy Remake"></div>
+    <div id="best-score"></div>
+    <nav aria-label="Main menu">
+      <button class="item sel" id="start" disabled>Game Start</button>
+      <button class="item" id="tutorial-btn">Tutorial</button>
+      <button class="item" id="options-btn">Option</button>
+      <a id="credits-link" href="credits.html" target="_blank" rel="noopener">Credits</a>
+      <div id="progress">Loading…</div>
+    </nav>
+  </div>
+  <button id="fs-btn" aria-label="Full screen" title="Full screen">
+    <svg class="grow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M4 4l6 6M20 9V4h-5M20 4l-6 6M4 15v5h5M4 20l6-6M20 15v5h-5M20 20l-6-6"/></svg>
+    <svg class="shrink" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5v5H5M10 10 4 4M14 5v5h5M14 10l6-6M10 19v-5H5M10 14l-6 6M14 19v-5h5M14 14l6 6"/></svg>
+  </button>
+</div>
+<div id="options" role="dialog" aria-modal="true" aria-labelledby="opt-title" hidden>
+  <div class="panel">
+    <h2 id="opt-title">Option</h2>
+    <button class="opt" id="opt-music" role="switch" aria-checked="true"><span>Music</span><span class="sw"><i></i></span></button>
+    <button class="opt" id="opt-sfx" role="switch" aria-checked="true"><span>Sound Effects</span><span class="sw"><i></i></span></button>
+    <button class="ok">Done</button>
+  </div>
+</div>
+<div id="tutorial" role="dialog" aria-modal="true" aria-labelledby="tut-title" hidden>
+  <div class="panel">
+    <button class="x" aria-label="Close">&times;</button>
+    <h2 id="tut-title">How to Play</h2>
+    <p class="sub">The Gulch Gang has the town pinned down. Clear every area before the clock runs dry.</p>
+    <div class="grid">
+      <section>
+        <h3>Cover &amp; Shoot</h3>
+        <ul>
+          <li><kbd>Space</kbd> <b>hold</b> to pop out of cover</li>
+          <li><b>Release</b> to duck &mdash; you can't be hit, and your gun reloads</li>
+          <li><b>Mouse</b> to aim, <kbd>Left-click</kbd> to fire (hold for the MG)</li>
+          <li class="touch">Touch: hold the COVER pedal (or tap to latch it), tap the screen to shoot</li>
+        </ul>
+      </section>
+      <section>
+        <h3>Weapons</h3>
+        <ul>
+          <li><kbd>1</kbd> Pistol &mdash; 8 shots, unlimited reloads</li>
+          <li><kbd>2</kbd> Machine gun &mdash; full-auto <span class="touch">(max 120)</span></li>
+          <li><kbd>3</kbd> Shotgun &mdash; wide blast, smashes shields <span class="touch">(max 16)</span></li>
+          <li><kbd>4</kbd> Grenade launcher &mdash; splash damage <span class="touch">(max 5)</span></li>
+          <li>You start with <b>only the pistol</b>; the rest are <b>locked</b> until a drop</li>
+          <li><kbd>Right-click</kbd> next weapon &nbsp;&middot;&nbsp; <kbd>Wheel</kbd> or <kbd>Q</kbd>/<kbd>E</kbd> also switch</li>
+        </ul>
+      </section>
+      <section>
+        <h3>Danger</h3>
+        <ul>
+          <li>A <span class="red">red lock-on ring</span> means his next shot <b>will</b> hit &mdash; shoot him first or duck</li>
+          <li>Shoot <b>dynamite</b> out of the air before it lands</li>
+          <li>Shielded outlaws: break the shield, then finish them</li>
+          <li>You have <b>5 lives</b></li>
+        </ul>
+      </section>
+      <section>
+        <h3>Ammo &amp; Time</h3>
+        <ul>
+          <li><span class="red">RELOAD!</span> flashes when you're empty &mdash; duck to reload</li>
+          <li><span class="gold">Gold outlaws</span> drop a weapon crate &mdash; shoot it to grab it, or it comes to you after 1.5 s</li>
+          <li>First crate for a weapon <b>unlocks</b> it; after that each crate adds ammo (MG +45, shotgun +6, grenades +2)</li>
+          <li>Special ammo never refills by itself &mdash; when it runs out you're back to the pistol</li>
+          <li>Wave cleared <b>+5 s</b>, area cleared <b>+15 s</b></li>
+        </ul>
+      </section>
+      <section class="wide">
+        <h3>Town Life &amp; Tricks</h3>
+        <ul>
+          <li>Townswomen in <b>bright dresses</b> sometimes step out with their hands up &mdash; <span class="red">don't shoot them</span> (&minus;1 life, &minus;1,000 points). Let them get away for +300</li>
+          <li>Shoot a red <b>powder barrel</b> to blow up every outlaw standing near it</li>
+          <li><b>Deadeye</b>: kills fill the meter; when it's full press <kbd>F</kbd> (or tap the meter) for 5 s of slow motion where every hit is a headshot</li>
+          <li>After each boss, choose <b>1 of 3 upgrades</b> for the rest of the run. Bosses turn nastier below half health</li>
+        </ul>
+      </section>
+      <section class="wide">
+        <h3>Score</h3>
+        <ul>
+          <li>Hits in a row build your <b>combo multiplier</b>; a miss resets it</li>
+          <li><b>Headshot</b> &times;1.5 &nbsp;&middot;&nbsp; <b>Quick Draw</b> (drop a locked-on outlaw within 0.5 s) &times;2</li>
+        </ul>
+      </section>
+    </div>
+    <button class="ok">Got it</button>
+  </div>
+</div>
+<div id="overlay"></div>
+<div id="reward" role="dialog" aria-modal="true" aria-labelledby="reward-title" hidden>
+  <div class="rw"><h2 id="reward-title">Area Reward</h2><p>Choose one upgrade for the rest of this run</p><div class="cards"></div></div>
+</div>
+
+<script>
+/* Stop the browser zooming the page during play: double-tap / double-click zoom,
+   pinch zoom (iOS Safari ignores user-scalable=no), Ctrl + wheel and Ctrl +/-/0. */
+(() => {
+  const opt = { passive: false };
+  const block = e => e.preventDefault();
+  addEventListener('dblclick', block, opt);
+  for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) addEventListener(ev, block, opt);
+  addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, opt);
+  addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, opt);
+  addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && ['+', '=', '-', '_', '0'].includes(e.key)) e.preventDefault();
+  });
+  // Double-tap: cancel the zoom on the second quick tap, but still deliver its click.
+  let lastTap = 0;
+  addEventListener('touchend', e => {
+    const now = e.timeStamp;
+    if (now - lastTap < 350 && e.changedTouches.length === 1) {
+      e.preventDefault();
+      const t = e.target.closest?.('button, a, [role="button"], input, label, select');
+      if (t) t.click();
+    }
+    lastTap = now;
+  }, opt);
+})();
+</script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+  "three-mesh-bvh": "https://unpkg.com/three-mesh-bvh@0.7.6/build/index.module.js"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
+import { EventBus } from './js/events.js';
+import { sfx, audio } from './js/audio.js';
+import { PlayerController } from './js/player.js';
+import { EnemyManager } from './js/enemies.js';
+import { Combat } from './js/combat.js';
+import { ScoreSystem } from './js/score.js';
+import { EncounterManager } from './js/encounter.js';
+import { RandomBossSpawner } from './js/bosses.js';
+import { BOSS_ORDER } from './js/bossData.js';
+import { HUD } from './js/hud.js';
+import { CombatFX, CameraShake, CameraPunch } from './js/fx.js';
+import { WeaponViewModel } from './js/viewmodel.js';
+import { BarrelManager } from './js/barrels.js';
+import { CivilianManager } from './js/civilian.js';
+import { Deadeye, DEADEYE } from './js/deadeye.js';
+import { TimeOfDay, makeSky } from './js/timeOfDay.js';
+import { GroundMist } from './js/groundMist.js';
+import { rollPerks, applyPerk, resetPerks } from './js/perks.js';
+// fast ray casts against the town (line-of-sight checks run thousands of rays per stage)
+THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
+THREE.Mesh.prototype.raycast = acceleratedRaycast;
+
+// ---------- Config ----------
+const { lerp, clamp, randFloat } = THREE.MathUtils;
+const ease = k => k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+const easeOut = k => 1 - Math.pow(1 - k, 3);
+
+// ---------- Renderer / scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NoToneMapping;   // plain colours, like a model viewer (no filmic orange push)
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+// Sky, fog and light colours come from js/timeOfDay.js (dusk on the menu, then day or night at random)
+scene.background = new THREE.Color();
+scene.fog = new THREE.Fog(0x000000, 60, 260);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.05, 2000);
+// soft studio-style environment light (what model viewers use) so every facade is evenly lit
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const fillLight = new THREE.HemisphereLight(0xf4efe9, 0x8a7a6a, 0.9); scene.add(fillLight);
+const sun = new THREE.DirectionalLight(0xfff4e6, 1.6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+sun.shadow.radius = 4;
+scene.add(sun, sun.target);
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+// ---------- Load the town ----------
+const loader = new GLTFLoader();
+const progressEl = document.getElementById('progress');
+const cityGltf = await new Promise((res, rej) => loader.load('_asset/western_city.glb', res,
+  e => { if (e.total) progressEl.textContent = `Loading town ${Math.round(e.loaded / e.total * 100)}%`; }, rej));
+const city = cityGltf.scene;
+scene.add(city);
+city.updateMatrixWorld(true);
+const cityMeshes = [];
+city.traverse(o => { if (o.isMesh) { cityMeshes.push(o); o.material.side = THREE.DoubleSide; o.castShadow = o.receiveShadow = true; o.geometry.computeBoundsTree(); } });
+const cityBox = new THREE.Box3().setFromObject(city);
+const citySize = cityBox.getSize(new THREE.Vector3());
+{ // sun high over the town so shadows fall short and soft
+  const c = cityBox.getCenter(new THREE.Vector3()), r = Math.max(citySize.x, citySize.z) * 0.6;
+  sun.target.position.copy(c);
+  sun.position.copy(c).add(new THREE.Vector3(-0.5, 1, 0.45).normalize().multiplyScalar(r * 2));
+  Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: r * 4 });
+  sun.shadow.camera.updateProjectionMatrix();
+}
+const sky = makeSky();
+scene.add(sky);
+
+const ray = new THREE.Raycaster();
+ray.firstHitOnly = true;
+const DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0);
+function castDown(x, z) {
+  ray.set(new THREE.Vector3(x, cityBox.max.y + 5, z), DOWN); ray.far = Infinity;
+  return ray.intersectObjects(cityMeshes, false)[0] || null;
+}
+function castFrom(origin, dir, far = Infinity) {
+  ray.set(origin, dir); ray.far = far;
+  return ray.intersectObjects(cityMeshes, false)[0] || null;
+}
+const randX = () => lerp(cityBox.min.x, cityBox.max.x, Math.random());
+const randZ = () => lerp(cityBox.min.z, cityBox.max.z, Math.random());
+let groundY, unit;
+{ // ground level = low cluster of downward hits
+  const ys = [];
+  for (let i = 0; i < 300; i++) { const h = castDown(randX(), randZ()); if (h) ys.push(h.point.y); }
+  ys.sort((a, b) => a - b);
+  groundY = ys[Math.floor(ys.length * 0.25)] ?? cityBox.min.y;
+  // Scale from the buildings themselves: the typical roof height of the
+  // storefronts is treated as a ~5.5 m frontier building (false front included).
+  const roofs = [];
+  for (let i = 0; i < 1500; i++) {
+    const h = castDown(randX(), randZ());
+    if (h && h.point.y - groundY > citySize.y * 0.08) roofs.push(h.point.y - groundY);
+  }
+  roofs.sort((a, b) => a - b);
+  const roof = roofs[Math.floor(roofs.length * 0.5)] || citySize.y * 0.4;
+  unit = roof / 5.5;
+  console.log('[game] median roof', roof.toFixed(2), 'unit', unit.toFixed(3), 'tallest', citySize.y.toFixed(2));
+}
+const COWBOY_H = 1.85 * unit;
+const EYE = 1.6 * unit;
+
+camera.near = 0.05 * unit; camera.far = Math.max(citySize.x, citySize.z) * 3; camera.updateProjectionMatrix();
+
+// =====================================================================
+//  THE GULCH GANG — five original low-poly outlaws built from primitives.
+//  All sizes are in metres; the root is scaled by `unit` to fit the town.
+//  Every character faces +Z and has a simple joint rig we animate by hand.
+// =====================================================================
+// Enemy roster, styled after the user's turnaround sheet (stylised: big hands, chunky boots, bold hats)
+const GANG = [
+  { name: 'The Gunslinger', skin: 0xc58a62, hair: 0x2a1c14, eyes: 0x2a1c14,
+    hat: 0x6b4a30, band: 0x3a2618, hatStyle: 'flat', stubble: 0x3a2a20, scar: true,
+    shirt: 0x5a3a26, pants: 0x3a3030, boots: 0x3e2818, gloves: 0x4a3020,
+    mantle: 0x9a3a28, mantleTrim: 0x6e2418, scarf: 0x9a3a28, bracer: 0x6b4a30, kneePads: 0x4a3020,
+    gun: 'revolver', width: 1 },
+  { name: 'The Sheriff', skin: 0xd8a07a, hair: 0xb8b4ac, eyes: 0x2a1c14,
+    hat: 0xc8a676, band: 0x5a3a22, hatStyle: 'tall', hatStar: true, moustache: 0xd0ccc4, bigMoustache: true,
+    shirt: 0xe6dcc6, pants: 0x3e3430, boots: 0x3a2418, gloves: 0x4a3020, fingerless: true,
+    vest: 0x3a2c26, badge: true, tie: 0x7a2a20, coat: 0x4a3a32, coatLen: 0.7, openCoat: true,
+    gun: 'dual', width: 1.08, hunch: 0.04 },
+  { name: 'The Outlaw', skin: 0xb27650, hair: 0x2a1810, eyes: 0x3a2414, female: true,
+    hat: 0x5a3a26, band: 0x2e1e14, hatStyle: 'wide', braid: 0x2a1810, earrings: 0xe0b040,
+    shirt: 0x6a4a34, pants: 0x3a3030, boots: 0x4a2e1c, bootCuff: 0x7a5034, gloves: 0x3a2418,
+    poncho: 0x9a3428, ponchoStripe: 0xd8a860, ponchoDark: 0x5e1e18, bandolier: 0x4a2e16,
+    gun: 'revolver', width: 0.92 },
+  { name: 'The Prospector', skin: 0xd09a74, hair: 0xc4beb4, eyes: 0x2a1c14,
+    hat: 0x7a5434, band: 0x4a3020, hatStyle: 'slouch', goggles: true, beard: 0xc4beb4, longBeard: true, moustache: 0xc4beb4,
+    shirt: 0xd8c8a4, rolled: true, pants: 0x6a5238, patches: 0x8a7650, boots: 0x4a2e1c, gloves: 0x5a3a22,
+    vest: 0x5e5a34, vestPockets: true, scarf: 0x9a3428, backpack: 0x7a5434, pickaxe: true, lantern: true,
+    gun: 'shotgun', width: 1.12, hunch: 0.14 },
+  { name: 'The Bounty Hunter', skin: 0x9a6444, hair: 0x1a120c, eyes: 0x1a120c,
+    hat: 0x2a2422, band: 0x6a4a2a, hatStyle: 'wide', longHair: true, stubble: 0x1a120c, beard: 0x1a120c,
+    shirt: 0xd8ccb4, tie: 0x8a2420, pants: 0x2e2826, boots: 0x2a1c14, gloves: 0x2a1c14,
+    coat: 0x3a302a, coatTrim: 0xa07a3a, coatLen: 1.0, openCoat: true, bandolier: 0x4a2e16,
+    gun: 'rifle', width: 1.02 },
+];
+
+const geoCache = new Map();
+const cached = (k, make) => { if (!geoCache.has(k)) geoCache.set(k, make()); return geoCache.get(k); };
+const boxGeo = (w, h, d, oy = 0) => cached(`b${w},${h},${d},${oy}`, () => new THREE.BoxGeometry(w, h, d).translate(0, oy, 0));
+const cylGeo = (rt, rb, h, seg = 8, oy = 0) => cached(`c${rt},${rb},${h},${seg},${oy}`, () => new THREE.CylinderGeometry(rt, rb, h, seg).translate(0, oy, 0));
+const taperGeo = (wt, wb, h, d, oy = 0) => cached(`t${wt},${wb},${h},${d},${oy}`, () => {
+  const g = new THREE.CylinderGeometry(wt / Math.SQRT2, wb / Math.SQRT2, h, 4, 1);
+  g.rotateY(Math.PI / 4); g.scale(1, 1, d / ((wt + wb) / 2)); g.translate(0, oy, 0); return g;
+});
+const torusGeo = (r, t) => cached(`o${r},${t}`, () => new THREE.TorusGeometry(r, t, 5, 12));
+const starGeo = (r) => cached(`s${r}`, () => {
+  const sh = new THREE.Shape();
+  for (let i = 0; i < 10; i++) { const rr = i % 2 ? r * 0.42 : r, a = i / 10 * Math.PI * 2; i ? sh.lineTo(Math.sin(a) * rr, Math.cos(a) * rr) : sh.moveTo(0, rr); }
+  return new THREE.ExtrudeGeometry(sh, { depth: 0.012, bevelEnabled: false });
+});
+const shade = (c, k) => new THREE.Color(c).multiplyScalar(k).getHex();
+
+function buildCowboy(def) {
+  const mats = [], M = {};
+  const m = (c) => (M[c] ??= (mats.push(new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.85 })), mats.at(-1)));
+  const special = (key, opts) => (M[key] ??= (mats.push(new THREE.MeshStandardMaterial({ flatShading: true, ...opts })), mats.at(-1)));
+  const matOf = (c) => c === 'metal' ? special('metal', { color: 0x3a3a42, roughness: 0.4, metalness: 0.6 })
+    : c === 'gold' ? special('gold', { color: 0xf0c040, roughness: 0.3, metalness: 0.8 })
+    : c === 'glass' ? special('glass', { color: 0x9ac0c8, roughness: 0.1, metalness: 0.3 })
+    : c === 'glow' ? special('glow', { color: 0xffd070, emissive: 0xffa030, emissiveIntensity: 1.5 }) : m(c);
+  const add = (parent, geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+    const mesh = new THREE.Mesh(geo, matOf(color));
+    mesh.position.set(x, y, z); mesh.rotation.set(rx, ry, rz); parent.add(mesh); return mesh;
+  };
+  const W = def.width, brass = 0xc9a227, silver = 0xcfcfd4, leather = 0x4a2e16, dark = 0x1a1210;
+  const handC = def.gloves || def.skin;
+  const root = new THREE.Group(); root.rotation.order = 'YXZ';
+  const body = new THREE.Group(); root.add(body);
+  const hips = new THREE.Group(); hips.position.y = 0.95; body.add(hips);
+
+  // ---------- legs: straight trousers, knee pads/patches, chunky boots ----------
+  const legs = [];
+  for (const s of [1, -1]) {
+    const leg = new THREE.Group(); leg.position.set(0.11 * s * W, 0, 0); hips.add(leg);
+    add(leg, taperGeo(0.18 * W, 0.14 * W, 0.47, 0.18, -0.22), def.pants);
+    if (def.patches && s > 0) add(leg, boxGeo(0.1, 0.1, 0.012, -0.2), def.patches, 0, 0, 0.088);
+    const knee = new THREE.Group(); knee.position.y = -0.46; leg.add(knee);
+    add(knee, taperGeo(0.145 * W, 0.13 * W, 0.28, 0.155, -0.14), def.pants);
+    if (def.kneePads) add(knee, boxGeo(0.12, 0.11, 0.04, -0.02), def.kneePads, 0, 0, 0.07);
+    if (def.patches && s < 0) add(knee, boxGeo(0.09, 0.09, 0.012, -0.06), def.patches, 0, 0, 0.08);
+    // boot
+    add(knee, taperGeo(0.175 * W, 0.155 * W, 0.26, 0.19, -0.33), def.boots);
+    add(knee, boxGeo(0.19 * W, 0.06, 0.2, -0.2), def.bootCuff || shade(def.boots, 1.2));
+    add(knee, boxGeo(0.16 * W, 0.08, 0.24, -0.46), def.boots, 0, 0, 0.06);
+    add(knee, taperGeo(0.12 * W, 0.15 * W, 0.07, 0.1, -0.465), def.boots, 0, 0, 0.21, Math.PI / 2, 0, 0);
+    add(knee, boxGeo(0.17 * W, 0.03, 0.27, -0.505), dark, 0, 0, 0.06);                     // sole
+    add(knee, boxGeo(0.12 * W, 0.06, 0.06, -0.49), dark, 0, 0, -0.06);                     // heel
+    add(knee, boxGeo(0.18 * W, 0.02, 0.025, -0.43), leather, 0, 0, -0.08);
+    add(knee, cylGeo(0.035, 0.035, 0.01, 6), silver, 0, -0.43, -0.12, 0, 0, Math.PI / 2);  // spur
+    legs.push({ leg, knee });
+  }
+
+  // ---------- torso ----------
+  const torso = new THREE.Group(); hips.add(torso);
+  add(torso, taperGeo(0.46 * W, 0.36 * W, 0.58, 0.25, 0.29), def.shirt);
+  for (const s of [1, -1]) add(torso, boxGeo(0.09, 0.06, 0.02), def.shirt, 0.05 * s, 0.57, 0.125, -0.3, 0, s * 0.5);   // collar
+  add(torso, boxGeo(0.025, 0.5, 0.01, 0.3), shade(def.shirt, 0.75), 0, 0, 0.127);
+  for (let i = 0; i < 4; i++) add(torso, boxGeo(0.018, 0.018, 0.012), shade(def.shirt, 0.55), 0, 0.18 + i * 0.1, 0.133);
+  if (def.tie) { add(torso, taperGeo(0.04, 0.06, 0.3, 0.015, 0.4), def.tie, 0, 0, 0.135); add(torso, boxGeo(0.05, 0.04, 0.02, 0.56), def.tie, 0, 0, 0.13); }
+  if (def.vest) {
+    for (const s of [1, -1]) add(torso, taperGeo(0.17 * W, 0.16 * W, 0.5, 0.28, 0.31), def.vest, 0.145 * s * W, 0, 0);
+    add(torso, taperGeo(0.46 * W, 0.38 * W, 0.5, 0.26, 0.31), def.vest, 0, 0, -0.012);
+    if (def.vestPockets) for (const s of [1, -1]) for (const y of [0.18, 0.4]) {
+      add(torso, boxGeo(0.1, 0.09, 0.03), shade(def.vest, 0.85), 0.14 * s * W, y, 0.145);
+      add(torso, boxGeo(0.105, 0.03, 0.035), shade(def.vest, 0.7), 0.14 * s * W, y + 0.045, 0.146);
+    }
+  }
+  if (def.badge && !def.coat) add(torso, starGeo(0.05), 'gold', 0.13 * W, 0.42, 0.145);
+  if (def.coat) {
+    const len = def.coatLen || 0.6;
+    add(torso, taperGeo(0.5 * W, 0.4 * W, 0.6, 0.28, 0.29), def.coat);
+    add(torso, boxGeo(0.16 * W, 0.6, 0.02, 0.3), def.vest || def.shirt, 0, 0, 0.14);                   // open front
+    if (def.vest) add(torso, boxGeo(0.12 * W, 0.5, 0.02, 0.31), def.vest, 0, 0, 0.145);
+    if (def.tie) add(torso, taperGeo(0.04, 0.06, 0.3, 0.015, 0.4), def.tie, 0, 0, 0.158);
+    if (def.badge) add(torso, starGeo(0.05), 'gold', 0.06 * W, 0.42, 0.155);
+    for (const s of [1, -1]) {
+      add(torso, boxGeo(0.08, 0.28, 0.02), shade(def.coat, 0.8), 0.1 * s * W, 0.44, 0.145, 0, 0, -s * 0.28);     // lapels
+      if (def.coatTrim) add(torso, boxGeo(0.015, 0.6, 0.02, 0.3), def.coatTrim, 0.085 * s * W, 0, 0.142);
+    }
+    // long tails hang from the hips: two front flaps and a back panel with a vent
+    const tails = new THREE.Group(); hips.add(tails);
+    add(tails, taperGeo(0.46 * W, 0.56 * W, len, 0.06, -len / 2), def.coat, 0, 0, -0.13);
+    for (const s of [1, -1]) {
+      add(tails, taperGeo(0.2 * W, 0.24 * W, len, 0.05, -len / 2), def.coat, 0.15 * s * W, 0, 0.12);
+      add(tails, taperGeo(0.05, 0.05, len, 0.26, -len / 2), def.coat, 0.25 * s * W, 0, 0);
+      if (def.coatTrim) add(tails, boxGeo(0.015, len, 0.02, -len / 2), def.coatTrim, 0.055 * s * W, 0, 0.15);
+    }
+    add(tails, boxGeo(0.015, len * 0.6, 0.02, -len * 0.7), dark, 0, 0, -0.165);
+    if (def.coatTrim) add(tails, boxGeo(0.56 * W, 0.03, 0.08, -len + 0.015), def.coatTrim, 0, 0, -0.13);
+  }
+  if (def.bandolier) {
+    add(torso, boxGeo(0.075, 0.8, 0.29 + (def.coat ? 0.04 : 0) + (def.poncho ? 0.1 : 0), 0.0), def.bandolier, 0, 0.3, 0, 0, 0, 0.62);
+    for (let i = 0; i < 9; i++) add(torso, cylGeo(0.012, 0.012, 0.05, 5), brass, (-0.19 + i * 0.047) * W, 0.06 + i * 0.058, 0.16 + (def.coat ? 0.02 : 0) + (def.poncho ? 0.05 : 0), 0, 0, 0.62);
+  }
+  if (def.mantle) { // short serape-style mantle over the shoulders
+    const mt = add(torso, cylGeo(0.13, 0.38 * W, 0.28, 10, 0.47), def.mantle); mt.scale.z = 0.78;
+    const tr = add(torso, cylGeo(0.37 * W, 0.385 * W, 0.04, 10, 0.34), def.mantleTrim); tr.scale.z = 0.8;
+    add(torso, taperGeo(0.4 * W, 0.46 * W, 0.42, 0.04, 0.32), def.mantle, 0, 0, -0.15);              // drape at the back
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; add(torso, boxGeo(0.014, 0.05, 0.014), def.mantleTrim, Math.sin(a) * 0.38 * W, 0.3, Math.cos(a) * 0.3); }
+  }
+  if (def.poncho) {
+    const p = add(torso, cylGeo(0.12, 0.44 * W, 0.52, 10, 0.35), def.poncho); p.scale.z = 0.72;
+    for (const [y, c] of [[0.2, def.ponchoStripe], [0.27, def.ponchoDark], [0.4, def.ponchoStripe]]) {
+      const r = 0.12 + (0.44 * W - 0.12) * (1 - (y - 0.09) / 0.52);
+      const st = add(torso, cylGeo(r - 0.01, r + 0.005, 0.035, 10, y), c); st.scale.z = 0.74;
+    }
+    add(torso, taperGeo(0.0, 0.5 * W, 0.6, 0.04, 0.22), def.poncho, 0, 0, -0.17);                     // point at the back
+    for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; add(torso, boxGeo(0.014, 0.07, 0.014), def.ponchoStripe, Math.sin(a) * 0.44 * W, 0.06, Math.cos(a) * 0.32); }
+  }
+  if (def.scarf) {
+    add(torso, cylGeo(0.08, 0.085, 0.06, 8, 0.6), def.scarf);
+    add(torso, cylGeo(0.1, 0.0, 0.17, 4, 0.5), def.scarf, 0, 0, 0.13, 0, Math.PI / 4, 0);
+  }
+  if (def.backpack) {
+    const pk = new THREE.Group(); pk.position.set(0, 0.3, -0.24); torso.add(pk);
+    add(pk, boxGeo(0.4 * W, 0.5, 0.2), def.backpack);
+    add(pk, boxGeo(0.42 * W, 0.12, 0.22, 0.2), shade(def.backpack, 0.8));                                   // flap
+    for (const s of [1, -1]) add(pk, boxGeo(0.06, 0.18, 0.1), shade(def.backpack, 0.85), 0.23 * s * W, -0.08, 0);
+    add(pk, torusGeo(0.11, 0.025), 0xc8a060, 0, -0.02, -0.11);                                             // rope coil
+    add(pk, cylGeo(0.07, 0.07, 0.44 * W, 8), 0x6a5a40, 0, 0.3, -0.02, 0, 0, Math.PI / 2);                 // bedroll
+    for (const s of [1, -1]) add(torso, boxGeo(0.05, 0.55, 0.27, 0.3), leather, 0.12 * s * W, 0, 0);       // straps
+    if (def.pickaxe) {
+      const px = new THREE.Group(); px.position.set(0.05, 0.25, -0.06); px.rotation.z = -0.8; pk.add(px);
+      add(px, cylGeo(0.018, 0.018, 0.8, 6), 0x7a5430);
+      add(px, cylGeo(0.02, 0.005, 0.5, 4), 'metal', 0, 0.38, 0, 0, 0, Math.PI / 2).scale.set(1, 1, 0.6);
+    }
+    if (def.lantern) {
+      const ln = new THREE.Group(); ln.position.set(0.25 * W, -0.22, 0.02); pk.add(ln);
+      add(ln, boxGeo(0.07, 0.1, 0.07, -0.08), 'glow');
+      add(ln, cylGeo(0.05, 0.05, 0.02, 6, -0.02), 'metal'); add(ln, cylGeo(0.05, 0.05, 0.02, 6, -0.14), 'metal');
+      add(ln, torusGeo(0.03, 0.005), 'metal', 0, 0.02, 0);
+    }
+  }
+  // gun belt, cartridge loops, holsters
+  add(torso, taperGeo(0.38 * W, 0.38 * W, 0.08, 0.275, 0.0), leather, 0, 0, 0, 0, 0, 0.07);
+  add(torso, boxGeo(0.09, 0.07, 0.02), brass, 0, 0.02, 0.14);
+  for (let i = 0; i < 6; i++) add(torso, cylGeo(0.01, 0.01, 0.045, 5), brass, (0.07 + i * 0.022) * W, 0.005 + i * 0.002, 0.14);
+  for (const s of def.gun === 'dual' ? [1, -1] : [-1]) add(torso, taperGeo(0.09, 0.07, 0.22, 0.11, -0.1), leather, 0.23 * s * W, 0, 0.01, 0, 0, s * 0.1);
+
+  // ---------- head (stylised: a bit larger) ----------
+  const neck = new THREE.Group(); neck.position.y = 0.6; torso.add(neck);
+  add(neck, cylGeo(0.06, 0.065, 0.09, 6, 0.04), def.skin);
+  const head = new THREE.Group(); head.position.y = 0.08; head.scale.setScalar(1.15); neck.add(head);
+  add(head, taperGeo(0.235, 0.2, 0.27, 0.23, 0.135), def.skin);
+  add(head, boxGeo(0.17, 0.05, 0.03, 0.02), def.skin, 0, 0, 0.095);
+  add(head, taperGeo(0.03, 0.055, 0.075, 0.055, 0.11), def.skin, 0, 0, 0.125);
+  for (const s of [1, -1]) {
+    add(head, boxGeo(0.045, 0.028, 0.01, 0.16), 0xf2ece0, 0.058 * s, 0, 0.116);
+    add(head, boxGeo(0.02, 0.026, 0.01, 0.16), def.eyes || dark, 0.058 * s, 0, 0.121);
+    add(head, boxGeo(0.07, 0.022, 0.025, 0.2), def.hair, 0.058 * s, 0, 0.113, 0, 0, s * -0.15);   // thick brows
+    add(head, boxGeo(0.03, 0.065, 0.045, 0.13), def.skin, 0.12 * s, 0, 0);
+    if (!def.female) add(head, boxGeo(0.02, 0.09, 0.06, 0.12), def.hair, 0.113 * s, 0, 0.05);
+  }
+  if (def.female) {
+    add(head, boxGeo(0.04, 0.01, 0.01, 0.168), dark, 0.075, 0, 0.122); add(head, boxGeo(0.04, 0.01, 0.01, 0.168), dark, -0.075, 0, 0.122); // lashes
+    add(head, boxGeo(0.06, 0.016, 0.01, 0.065), 0x8a3a30, 0, 0, 0.118);
+  } else add(head, boxGeo(0.06, 0.012, 0.01, 0.065), 0x6a2a1e, 0, 0, 0.117);
+  add(head, boxGeo(0.25, 0.13, 0.09, 0.2), def.hair, 0, 0, -0.08);
+  if (def.scar) add(head, boxGeo(0.012, 0.09, 0.01, 0.16), 0xa85848, -0.07, 0, 0.122, 0, 0, 0.3);
+  if (def.stubble) add(head, taperGeo(0.2, 0.15, 0.08, 0.02, 0.04), def.stubble, 0, 0, 0.105).material = special('stub' + def.stubble, { color: def.stubble, transparent: true, opacity: 0.45 });
+  if (def.beard) add(head, taperGeo(0.24, def.longBeard ? 0.14 : 0.17, def.longBeard ? 0.3 : 0.12, 0.08, def.longBeard ? -0.04 : 0.035), def.beard, 0, 0, 0.09);
+  if (def.moustache || def.beard) {
+    const mc = def.moustache || def.beard;
+    if (def.bigMoustache) for (const s of [1, -1]) add(head, taperGeo(0.1, 0.05, 0.04, 0.04, 0.08), mc, 0.055 * s, 0, 0.13, 0, 0, s * 0.45);
+    else add(head, boxGeo(0.14, 0.035, 0.03, 0.085), mc, 0, 0, 0.13);
+  }
+  if (def.braid) {
+    for (const s of [1, -1]) add(head, boxGeo(0.03, 0.2, 0.08, 0.1), def.hair, 0.115 * s, 0, 0.03);
+    for (let i = 0; i < 6; i++) add(head, boxGeo(0.075 - i * 0.006, 0.08, 0.075 - i * 0.006), def.braid, 0, 0.04 - i * 0.075, -0.14 - Math.min(i, 2) * 0.01, 0, Math.PI / 4, 0);
+  }
+  if (def.longHair) {
+    add(head, taperGeo(0.26, 0.28, 0.3, 0.1, -0.02), def.hair, 0, 0, -0.08);
+    for (const s of [1, -1]) add(head, boxGeo(0.04, 0.26, 0.12, 0.04), def.hair, 0.12 * s, 0, -0.03);
+  }
+  if (def.earrings) for (const s of [1, -1]) add(head, torusGeo(0.022, 0.005), def.earrings, 0.13 * s, 0.07, 0, 0, Math.PI / 2, 0);
+
+  // ---------- hat (detachable) ----------
+  const hat = new THREE.Group(); hat.position.y = 0.26; head.add(hat);
+  const brimR = { flat: 0.27, tall: 0.28, slouch: 0.26, wide: 0.33 }[def.hatStyle];
+  const crownH = { flat: 0.12, tall: 0.18, slouch: 0.12, wide: 0.13 }[def.hatStyle];
+  const brim = add(hat, cylGeo(brimR, brimR, 0.024, 14), def.hat);
+  if (def.hatStyle === 'slouch') brim.rotation.x = 0.22;
+  for (const s of [1, -1]) add(hat, boxGeo(0.08, 0.022, brimR * 1.3), def.hat, s * (brimR - 0.03), 0.035, 0, 0, 0, s * (def.hatStyle === 'wide' ? 0.35 : 0.55)); // curled sides
+  add(hat, cylGeo(0.12, 0.15, crownH, 10, crownH / 2), def.hat);
+  add(hat, boxGeo(0.022, 0.05, 0.2, crownH - 0.015), shade(def.hat, 0.7));
+  for (const s of [1, -1]) add(hat, boxGeo(0.022, 0.06, 0.03, crownH - 0.045), shade(def.hat, 0.7), s * 0.07, 0, 0.095);
+  add(hat, cylGeo(0.153, 0.153, 0.04, 10, 0.03), def.band);
+  if (def.hatStar) add(hat, starGeo(0.04), 'gold', 0, 0.01, 0.15);
+  else add(hat, cylGeo(0.022, 0.022, 0.01, 8), silver, 0.14, 0.03, 0.06, 0, 0.6, Math.PI / 2);
+  if (def.goggles) {
+    for (const s of [1, -1]) { add(hat, cylGeo(0.035, 0.035, 0.035, 8), 0x6a4a2a, 0.045 * s, 0.11, 0.12, Math.PI / 2, 0, 0); add(hat, cylGeo(0.026, 0.026, 0.04, 8), 'glass', 0.045 * s, 0.11, 0.125, Math.PI / 2, 0, 0); }
+    add(hat, cylGeo(0.152, 0.152, 0.02, 10, 0.11), dark);
+  }
+
+  // ---------- arms (big stylised hands) ----------
+  const arms = [];
+  for (const s of [1, -1]) {
+    const sleeve = def.coat || def.shirt;
+    const sh = new THREE.Group(); sh.rotation.order = 'YXZ'; sh.position.set(0.26 * s * W, 0.52, 0); torso.add(sh);
+    add(sh, cylGeo(0.08, 0.08, 0.1, 6, -0.02), def.vest && !def.coat ? def.vest : sleeve);
+    add(sh, taperGeo(0.14, 0.12, 0.3, 0.13, -0.15), sleeve);
+    const el = new THREE.Group(); el.position.y = -0.3; sh.add(el);
+    if (def.rolled) {
+      add(el, boxGeo(0.13, 0.07, 0.13, -0.02), sleeve);
+      add(el, taperGeo(0.1, 0.085, 0.22, 0.095, -0.14), def.skin);
+    } else {
+      add(el, taperGeo(0.12, 0.1, 0.24, 0.115, -0.12), sleeve);
+      add(el, boxGeo(0.125, 0.045, 0.125, -0.22), shade(sleeve, 0.8));
+    }
+    if (def.bracer && s > 0) add(el, taperGeo(0.125, 0.11, 0.16, 0.12, -0.14), def.bracer);
+    if (def.gloves) add(el, taperGeo(0.11, 0.125, 0.07, 0.11, -0.245), def.gloves);
+    const hnd = new THREE.Group(); hnd.position.y = -0.28; el.add(hnd);
+    add(hnd, boxGeo(0.1, 0.09, 0.07, -0.045), handC);
+    add(hnd, boxGeo(0.095, 0.055, 0.085, -0.11), def.fingerless ? def.skin : handC, 0, 0, 0.01);
+    add(hnd, boxGeo(0.03, 0.065, 0.03, -0.055), handC, -0.05 * s, 0, 0.035, 0, 0, s * 0.3);
+    arms.push({ sh, el, hand: hnd, side: s });
+  }
+
+  // ---------- guns ----------
+  const muzzles = [];
+  const wood = 0x5a3518;
+  function revolver(h) {
+    add(h, taperGeo(0.035, 0.04, 0.11, 0.055, -0.03), wood, 0, 0, -0.03, -0.35, 0, 0);
+    add(h, boxGeo(0.04, 0.07, 0.05, -0.1), 'metal', 0, 0, 0.03);
+    add(h, cylGeo(0.032, 0.032, 0.06, 6, 0), 'metal', 0, -0.11, 0.045);
+    add(h, cylGeo(0.012, 0.014, 0.2, 6, -0.24), 'metal', 0, 0, 0.055);
+    add(h, boxGeo(0.008, 0.02, 0.01, -0.33), 'metal', 0, 0, 0.073);
+    add(h, boxGeo(0.015, 0.03, 0.02, -0.07), 'metal', 0, 0, 0.075, 0.6, 0, 0);
+    add(h, boxGeo(0.01, 0.05, 0.035, -0.12), 'metal', 0, 0, -0.005);
+    const mz = new THREE.Object3D(); mz.position.set(0, -0.35, 0.055); h.add(mz); muzzles.push(mz);
+  }
+  function longGun(h, double) {
+    add(h, taperGeo(0.05, 0.07, 0.34, 0.11, 0.17), wood, 0, 0, -0.01);
+    add(h, boxGeo(0.05, 0.13, 0.06, -0.05), 'metal', 0, 0, 0.03);
+    add(h, boxGeo(0.012, 0.06, 0.04, -0.02), 'metal', 0, 0, -0.03, 0.4, 0, 0);
+    if (double) for (const s of [1, -1]) add(h, cylGeo(0.016, 0.016, 0.6, 6, -0.41), 'metal', 0.017 * s, 0, 0.05);
+    else { add(h, cylGeo(0.013, 0.013, 0.66, 6, -0.43), 'metal', 0, 0, 0.055); add(h, cylGeo(0.01, 0.01, 0.5, 6, -0.36), 'metal', 0, 0, 0.032); }
+    add(h, boxGeo(0.055, 0.24, 0.05, -0.28), wood, 0, 0, 0.025);
+    add(h, boxGeo(0.015, 0.03, 0.01, -0.12), 'metal', 0, 0, 0.08);
+    const mz = new THREE.Object3D(); mz.position.set(0, -0.76, 0.05); h.add(mz); muzzles.push(mz);
+  }
+  const right = arms[1], left = arms[0];
+  if (def.gun === 'revolver') revolver(right.hand);
+  else if (def.gun === 'dual') { revolver(right.hand); revolver(left.hand); }
+  else longGun(right.hand, def.gun === 'shotgun');
+
+  const hitbox = new THREE.Mesh(boxGeo(0.8 * W, 2.05, 0.6, 1.02), new THREE.MeshBasicMaterial({ visible: false }));
+  root.add(hitbox);
+  root.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  root.scale.setScalar(unit);
+  return { def, root, body, hips, torso, neck, head, hat, legs, arms, muzzles, mats, hitbox,
+           twoHanded: def.gun === 'rifle' || def.gun === 'shotgun', dual: def.gun === 'dual' };
+}
+
+// ---- Procedural posing ----
+// p: { aim 0..1, pitch, crouch 0..1, walk (phase), walkAmt 0..1, recoil 0..1, breathe t }
+function pose(c, p) {
+  const crouch = p.crouch || 0, walkAmt = p.walkAmt || 0, ph = p.walk || 0, aim = p.aim || 0, rec = p.recoil || 0;
+  c.hips.position.y = 0.95 - crouch * 0.44 - Math.abs(Math.sin(ph)) * 0.03 * walkAmt;
+  c.legs.forEach(({ leg, knee }, i) => {
+    const sw = Math.sin(ph + i * Math.PI) * 0.6 * walkAmt;
+    leg.rotation.x = -crouch * 1.1 + sw;
+    knee.rotation.x = crouch * 2.0 + Math.max(0, Math.sin(ph + i * Math.PI + 1.2)) * 0.9 * walkAmt;
+  });
+  const breathe = Math.sin((p.t || 0) * 2.2) * 0.02;
+  c.torso.rotation.x = crouch * 0.35 + (c.def.hunch || 0) + breathe - rec * 0.08;
+  c.neck.rotation.x = -(c.def.hunch || 0) * 0.8 - (p.pitch || 0) * 0.5 * aim;
+  const aimX = -Math.PI / 2 - (p.pitch || 0) - rec * 0.6;
+  c.arms.forEach(({ sh, el, side }) => {
+    const isGunArm = side === -1 || c.dual;
+    const swing = Math.sin(ph + (side > 0 ? 0 : Math.PI)) * 0.5 * walkAmt;
+    if (isGunArm) {
+      sh.rotation.x = lerp(swing + 0.05, aimX, aim);
+      sh.rotation.y = c.dual ? lerp(0, side * 0.12, aim) : 0;
+      sh.rotation.z = lerp(side * 0.12, 0, aim);
+      el.rotation.x = lerp(-0.25, 0, aim);
+    } else if (c.twoHanded) { // support hand reaches to the barrel
+      sh.rotation.x = lerp(swing, aimX + 0.25, aim);
+      sh.rotation.y = lerp(0, -0.75, aim);
+      sh.rotation.z = lerp(side * 0.12, 0, aim);
+      el.rotation.x = lerp(-0.2, -0.5, aim);
+    } else { // free hand on hip-ish
+      sh.rotation.x = swing + 0.1 * aim; sh.rotation.y = 0;
+      sh.rotation.z = lerp(side * 0.12, side * 0.45, aim);
+      el.rotation.x = lerp(-0.2, -1.1, aim);
+    }
+  });
+}
+
+// ---------- Stage generation ----------
+const dirs16 = [...Array(16)].map((_, i) => new THREE.Vector3(Math.cos(i / 16 * Math.PI * 2), 0, Math.sin(i / 16 * Math.PI * 2)));
+const KNEE = new THREE.Vector3(0, -EYE + 0.5 * unit, 0);
+// a walkable straight line at eye and knee height, a shoulder-width wide
+function clearPath(a, b) {
+  const d = b.clone().sub(a); d.y = 0; const len = d.length(); d.normalize();
+  const side = new THREE.Vector3(-d.z, 0, d.x).multiplyScalar(0.45 * unit);
+  for (const h of [new THREE.Vector3(), KNEE]) for (const s of [-1, 0, 1]) {
+    const o = a.clone().add(h).addScaledVector(side, s);
+    if (castFrom(o, d, len + 0.6 * unit)) return false;
+  }
+  return true;
+}
+function streetPoint(x, z) {
+  const g = castDown(x, z);
+  if (!g || Math.abs(g.point.y - groundY) > 0.6 * unit) return null;
+  return new THREE.Vector3(x, g.point.y + EYE, z);
+}
+const tmpCam = new THREE.PerspectiveCamera();
+// Can the camera at `from` see the point `p`? (outside the view counts as hidden)
+function seen(from, p, cam) {
+  const ndc = p.clone().project(cam);
+  if (Math.abs(ndc.x) > 1.08 || Math.abs(ndc.y) > 1.08 || ndc.z > 1) return false;
+  const to = p.clone().sub(from); const d = to.length();
+  return !castFrom(from, to.normalize(), d - 0.15 * unit);
+}
+const atH = (p, m) => p.clone().addScaledVector(UP, m * unit);
+function viewFrom(pos, look) { return { p: pos.clone(), L: look.clone() }; } // first-person view
+// Work out how an outlaw can get to a spot without popping out of thin air:
+//  'rise' – crouched behind something (barrel, crate, railing, trough) and stands up
+//  'side' – hidden behind a wall/corner/doorway or off-screen, then steps out
+function findEntries(spot, pos, cam) {
+  const entries = [];
+  // rise: lower body hidden from the camera, chest visible
+  let coverTop = 0;
+  for (let h = 0.3; h <= 1.3; h += 0.1) { if (seen(pos, atH(spot, h), cam)) break; coverTop = h; }
+  if (coverTop >= 0.6) entries.push({ type: 'rise', drop: clamp(1.9 - coverTop, 0.5, 1.3) * unit });
+  // side: walk sideways (or slightly away) until fully hidden
+  const toCam = pos.clone().sub(spot).setY(0).normalize();
+  const perp = new THREE.Vector3(-toCam.z, 0, toCam.x);
+  const dirs = [perp, perp.clone().negate(), perp.clone().sub(toCam).normalize(), perp.clone().negate().sub(toCam).normalize()];
+  for (const dir of dirs) {
+    let last = null;
+    for (let d = 0.6; d <= 4.0; d += 0.4) {
+      const q = spot.clone().addScaledVector(dir, d * unit);
+      const floor = castFrom(atH(q, 1.2), DOWN, 2 * unit);
+      if (!floor || Math.abs(floor.point.y - spot.y) > 0.25 * unit) break;           // needs a floor at the same level
+      q.y = floor.point.y;
+      if (castFrom(atH(spot, 0.5), dir, d * unit + 0.3 * unit) || castFrom(atH(spot, 1.3), dir, d * unit + 0.3 * unit)) break; // path blocked
+      if (castFrom(atH(q, 0.05), UP, COWBOY_H)) break;                                 // head-room
+      const hidden = [0.6, 1.1, 1.7].every(h => !seen(pos, atH(q, h), cam));
+      if (hidden) {
+        if (last) { entries.push({ type: 'side', from: q.clone() }); break; }
+        last = q.clone();                       // go one step further so his shoulders are hidden too
+        continue;
+      }
+      if (last) { entries.push({ type: 'side', from: last }); break; }
+    }
+  }
+  return entries;
+}
+function findSpots(pos, look) {
+  const view = viewFrom(pos, look); pos = view.p;
+  tmpCam.copy(camera); tmpCam.position.copy(pos); tmpCam.lookAt(view.L); tmpCam.updateMatrixWorld();
+  tmpCam.updateProjectionMatrix();
+  const spots = [], nm = new THREE.Matrix3();
+  for (let i = 0; i < 220 && spots.length < 14; i++) {
+    ray.setFromCamera(new THREE.Vector2(randFloat(-0.8, 0.8), randFloat(-0.7, 0.35)), tmpCam); ray.far = 26 * unit;
+    const h = ray.intersectObjects(cityMeshes, false)[0];
+    if (!h || !h.face || h.distance < 3.5 * unit) continue;
+    const n = h.face.normal.clone().applyMatrix3(nm.getNormalMatrix(h.object.matrixWorld)).normalize();
+    if (n.y < 0.75) continue;
+    if (castFrom(atH(h.point, 0.05), UP, COWBOY_H * 1.1)) continue;                  // head-room
+    if (!seen(pos, atH(h.point, 1.4), tmpCam)) continue; // chest must be visible
+    if (spots.some(s => s.p.distanceTo(h.point) < 1.2 * unit)) continue;
+    const entries = findEntries(h.point.clone(), pos, tmpCam);
+    if (!entries.length) continue;
+    spots.push({ p: h.point.clone(), entries });
+  }
+  // extra pass: hunt for hiding places just behind low cover (barrels, troughs, railings, wagons)
+  let rises = spots.filter(s => s.entries.some(e => e.type === 'rise')).length;
+  for (let i = 0; i < 300 && rises < 4; i++) {
+    ray.setFromCamera(new THREE.Vector2(randFloat(-0.8, 0.8), randFloat(-0.8, 0.1)), tmpCam); ray.far = 24 * unit;
+    const h = ray.intersectObjects(cityMeshes, false)[0];
+    if (!h || h.distance < 4 * unit) continue;
+    const flat = ray.ray.direction.clone().setY(0).normalize();
+    for (const back of [0.45, 0.8]) {
+      const q = h.point.clone().addScaledVector(flat, back * unit);
+      const floor = castFrom(q.clone().setY(h.point.y + 1.5 * unit), DOWN, 3 * unit);
+      if (!floor) continue;
+      const p = floor.point.clone();
+      if (h.point.y - p.y < 0.55 * unit || h.point.y - p.y > 1.3 * unit) continue;   // cover must be roughly waist high
+      if (castFrom(atH(p, 0.05), UP, COWBOY_H * 1.1)) continue;
+      if (!seen(pos, atH(p, 1.45), tmpCam)) continue;
+      if (spots.some(s => s.p.distanceTo(p) < 1.2 * unit)) continue;
+      const entries = findEntries(p, pos, tmpCam).filter(e => e.type === 'rise');
+      if (!entries.length) continue;
+      spots.push({ p, entries }); rises++; break;
+    }
+  }
+  return spots;
+}
+const nmTmp = new THREE.Matrix3();
+function isFacade(h, dir) {
+  if (!h || !h.face) return false;
+  const name = (h.object.material && h.object.material.name) || '';
+  if (!/wood|roof|star|chimney|window|door/i.test(name)) return false;              // rocks/sand don't count
+  const n = h.face.normal.clone().applyMatrix3(nmTmp.getNormalMatrix(h.object.matrixWorld)).normalize();
+  return Math.abs(n.y) < 0.4 && n.dot(dir) < -0.35;                                  // an upright wall facing us
+}
+// How "busy" a view is: building fronts have porches, posts, windows, signs and doors;
+// side and back walls are one flat mesh. Count distinct building parts in a fan of rays.
+function frontScore(pos, dir) {
+  const seenObjs = new Set(), right = new THREE.Vector3().crossVectors(dir, UP).normalize();
+  for (let i = -3; i <= 3; i++) for (const up of [-0.08, 0.1, 0.3]) {
+    const d = dir.clone().applyAxisAngle(UP, i * 0.12).addScaledVector(UP, up).normalize();
+    const h = castFrom(pos, d, 30 * unit);
+    if (h && /wood|roof|star|chimney/i.test(h.object.material.name || '')) seenObjs.add(h.object);
+  }
+  return seenObjs.size;
+}
+function makeStage(prev, relaxed = false) {   // relaxed: second pass with looser rules, so a bad random streak never leaves us without a stage
+  const inset = 0.15;
+  for (let attempt = 0; attempt < 500; attempt++) {
+    const pos = streetPoint(lerp(cityBox.min.x + citySize.x * inset, cityBox.max.x - citySize.x * inset, Math.random()),
+                            lerp(cityBox.min.z + citySize.z * inset, cityBox.max.z - citySize.z * inset, Math.random()));
+    if (!pos) continue;
+    let path = null;
+    if (prev) {
+      const d = Math.hypot(pos.x - prev.x, pos.z - prev.z);
+      if (d < 7 * unit || d > 24 * unit) continue;
+      if (clearPath(prev, pos)) path = [prev.clone(), pos];
+      else { // try going around a corner via one waypoint
+        for (let w = 0; w < 25 && !path; w++) {
+          const mid = prev.clone().lerp(pos, 0.5);
+          const wp = streetPoint(mid.x + randFloat(-1, 1) * d * 0.7, mid.z + randFloat(-1, 1) * d * 0.7);
+          if (wp && clearPath(prev, wp) && clearPath(wp, pos)) path = [prev.clone(), wp, pos];
+        }
+        if (!path) continue;
+      }
+    }
+    // Stand on the main street: building walls (not rocks) on both sides, facing us.
+    // Then look at one of those building fronts, angled a little down the street.
+    let cramped = false;
+    for (const d of dirs16) { const h = castFrom(pos, d, 1.5 * unit); if (h) { cramped = true; break; } }
+    if (cramped) continue;
+    const fronts = [];
+    for (let i = 0; i < 8; i++) {
+      const d = dirs16[i], o = dirs16[i + 8];
+      const a = castFrom(pos, d, 16 * unit), b = castFrom(pos, o, 16 * unit);
+      if (!isFacade(a, d) || !isFacade(b, o)) continue;
+      const width = a.distance + b.distance;
+      if (width < 9 * unit || width > 26 * unit) continue;               // a real street, not an alley
+      fronts.push({ d, dist: a.distance }, { d: o, dist: b.distance });
+    }
+    if (!fronts.length) continue;
+    let choices = fronts.filter(f => f.dist > 5.5 * unit);
+    for (const f of choices) f.score = frontScore(pos, f.d);
+    choices = choices.filter(f => f.score >= (relaxed ? 4 : prev ? 6 : 8));          // the very first view must be a proper storefront
+    if (path) { // don't spin all the way round after walking
+      const walkDir = path.at(-1).clone().sub(path.at(-2)).setY(0).normalize();
+      const good = choices.filter(f => f.d.dot(walkDir) > -0.3);
+      if (good.length) choices = good;
+    }
+    if (!choices.length) continue;
+    const f = choices[Math.floor(Math.random() * choices.length)];
+    const dir = f.d.clone().applyAxisAngle(UP, randFloat(-0.4, 0.4));
+    if (!isFacade(castFrom(pos, dir, 24 * unit), dir)) continue;   // still looking at a building after the angle
+    // keep the foreground clear: no fence, wheel or barrel right in front of the lens
+    let blocked = false;
+    for (const ang of [-0.55, -0.3, 0, 0.3, 0.55]) for (const hgt of [0.4, 1.0, 1.6]) {
+      const o = pos.clone(); o.y += (hgt - 1.6) * unit;
+      if (castFrom(o, dir.clone().applyAxisAngle(UP, ang), 4 * unit)) { blocked = true; break; }
+    }
+    if (blocked) continue;
+    const look = pos.clone().addScaledVector(dir, 10 * unit);
+    look.y = pos.y + 0.6 * unit + (Math.random() < 0.5 ? 1.5 * unit : 0);
+    const spots = findSpots(pos, look);
+    if (spots.length < (relaxed ? 3 : 5)) continue;
+    return { pos, look, spots, path };
+  }
+  return relaxed ? null : makeStage(prev, true);
+}
+
+// ---------- Effects ----------
+const flashTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,220,1)'); gr.addColorStop(0.3, 'rgba(255,200,80,.9)'); gr.addColorStop(1, 'rgba(255,120,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+})();
+const puffs = [];
+function puff(at, color = 0xffd27a, size = 0.5, life = 0.18) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color, transparent: true, depthWrite: false, depthTest: false }));
+  s.position.copy(at); s.scale.setScalar(size * unit); scene.add(s);
+  puffs.push({ s, t: 0, life, size: size * unit });
+}
+const ringTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'); g.strokeStyle = '#fff'; g.lineWidth = 10;
+  g.beginPath(); g.arc(64, 64, 52, 0, Math.PI * 2); g.stroke();
+  g.lineWidth = 6; g.beginPath(); g.moveTo(64, 0); g.lineTo(64, 30); g.moveTo(64, 98); g.lineTo(64, 128); g.moveTo(0, 64); g.lineTo(30, 64); g.moveTo(98, 64); g.lineTo(128, 64); g.stroke();
+  return new THREE.CanvasTexture(c);
+})();
+const debris = [];   // flying hats and broken shields
+
+// =====================================================================
+//  Gameplay systems (see js/): player cover/weapons, enemy AI, combat,
+//  encounter nodes, score/combo/timer, HUD - wired through one event bus.
+// =====================================================================
+const bus = new EventBus();
+const ctx = {
+  bus, scene, camera, unit, GANG, buildCowboy, pose, puff, ringTex, debris, castDown, makeStage, cityMeshes,
+  worldMeshes: () => (encounter.coverMeshes && encounter.coverMeshes.length ? cityMeshes.concat(encounter.coverMeshes) : cityMeshes),
+  encounterEye: () => encounter.cam.pos,
+  callout: (t) => hud.callout(t),
+  hint: (t) => hud.hint(t),
+};
+// combat readability: enemy tracers / muzzle lights / cover sparks, and camera trauma on hits
+const fx = ctx.fx = new CombatFX(ctx);
+const shake = ctx.shake = new CameraShake();
+const cameraPunch = ctx.cameraPunch = new CameraPunch();     // per-shot micro kick
+const viewmodel = ctx.viewmodel = new WeaponViewModel(ctx);  // first-person gun (own scene, drawn on top)
+audio.prefetch();                                              // start downloading the BGM track now so it's ready by START
+ctx.triggerCameraShake = (intensity, duration) => shake.trigger(intensity, duration);
+const player = ctx.player = new PlayerController(ctx);
+const enemies = ctx.enemies = new EnemyManager(ctx);
+ctx.combat = new Combat(ctx);
+ctx.bosses = new RandomBossSpawner(ctx);                     // post-Area boss: shuffle bag, .glb loading, debug override
+const score = ctx.score = new ScoreSystem(bus);
+const encounter = ctx.encounter = new EncounterManager(ctx);
+ctx.barrels = new BarrelManager(ctx);                         // explosive powder barrels in the street
+ctx.civilians = new CivilianManager(ctx);                     // townswomen: don't shoot!
+const deadeye = ctx.deadeye = new Deadeye(ctx);               // kill meter -> F: slow-mo headshots
+resetPerks(ctx);                                              // area-reward upgrades for this run
+bus.on('civilianShot', ({ lives }) => player.penalty(lives));
+const hud = ctx.hud = new HUD(ctx);
+player.bindInput(renderer.domElement, hud.el.pedal);
+
+let hitStop = 0;
+bus.on('playerHurt', ({ critical }) => { hitStop = Math.max(hitStop, critical ? 0.07 : 0.04); });   // micro hit-stop on damage
+bus.on('enemyKilled', ({ headshot }) => {
+  hitStop = 0.06;
+  hud.callout(headshot ? 'HEADSHOT!' : ['GOTCHA!', 'BULLSEYE!', 'DOWN HE GOES!', 'YEEHAW!'][Math.floor(Math.random() * 4)]);
+});
+
+const mist = ctx.mist = new GroundMist({ scene, camera, cityMeshes, unit });   // drifting dust along the street
+const timeOfDay = ctx.timeOfDay = new TimeOfDay({ renderer, scene, sky, sun, fill: fillLight, city, unit, viewmodel, fx, mist,
+  center: cityBox.getCenter(new THREE.Vector3()), radius: Math.max(citySize.x, citySize.z) * 0.6 });
+
+// ---------- Slow-motion finishers: the last outlaw of every wave, and every boss ----------
+let slowmo = null;
+const BASE_FOV = camera.fov;
+function startSlowmo(point, dur, scale) {
+  if (deadeye.active) return;
+  slowmo = { t: 0, dur, scale, point: point ? point.clone() : null, env: 0 };
+  document.body.classList.add('slowmo');
+}
+function stopSlowmo() { slowmo = null; document.body.classList.remove('slowmo'); }
+bus.on('enemyKilled', ({ point }) => {
+  if (encounter.state !== 'Engaged' || encounter.queue.length || enemies.threatCount() > 0) return;
+  const last = encounter.wave + 1 >= encounter.waves;
+  startSlowmo(point, last ? 1.1 : 0.7, last ? 0.2 : 0.3);
+});
+bus.on('bossDefeated', ({ point }) => startSlowmo(point, 1.6, 0.15));
+// ---------- Deadeye: F (or tap the meter) ----------
+addEventListener('keydown', e => { if (running && e.code === 'KeyF' && !e.repeat) deadeye.activate(); });
+bus.on('deadeyeStart', () => { stopSlowmo(); document.body.classList.add('deadeye'); });
+bus.on('deadeyeEnd', () => document.body.classList.remove('deadeye'));
+
+// ---------- Area reward: pick 1 of 3 upgrades after each boss ----------
+const rewardEl = document.getElementById('reward');
+ctx.offerReward = (done) => {
+  const picks = rollPerks(ctx);
+  if (!picks.length || !running) { done(); return; }
+  const cards = rewardEl.querySelector('.cards'); cards.textContent = '';
+  let chosen = false;
+  const choose = (perk) => {
+    if (chosen) return; chosen = true;
+    applyPerk(ctx, perk); sfx.pickup?.();
+    rewardEl.classList.remove('open'); removeEventListener('keydown', onKey, true);
+    setTimeout(() => { rewardEl.hidden = true; done(); }, 220);
+  };
+  const onKey = (e) => { const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code); if (i >= 0 && picks[i]) { e.preventDefault(); e.stopPropagation(); choose(picks[i]); } };
+  picks.forEach((p, i) => {
+    const b = document.createElement('button'); b.className = 'card';
+    b.innerHTML = `<span class="ic">${p.icon}</span><span class="nm">${p.name}</span><span class="tx">${p.text}</span><span class="key">press ${i + 1} or click</span>`;
+    b.addEventListener('click', () => choose(p));
+    cards.appendChild(b);
+  });
+  player.releaseTrigger?.(); player.coverHeld = false; player.pedalLatched = false;
+  addEventListener('keydown', onKey, true);
+  rewardEl.hidden = false; requestAnimationFrame(() => rewardEl.classList.add('open'));
+};
+for (const ev of ['pointerdown', 'mousedown', 'contextmenu']) rewardEl.addEventListener(ev, e => e.stopPropagation());
+
+// ---------- Best score (saved in this browser) ----------
+const BEST_KEY = 'killShotLegacy.best';
+const loadBest = () => { try { return JSON.parse(localStorage.getItem(BEST_KEY)) || null; } catch { return null; } };
+function saveBest(rec) { try { localStorage.setItem(BEST_KEY, JSON.stringify(rec)); } catch {} }
+function showBest() {
+  const b = loadBest(), el = document.getElementById('best-score');
+  el.innerHTML = b ? `<div class="lbl">Best Score</div><div class="row"><span class="num">${b.score.toLocaleString()}</span><span class="area">Area ${b.area}</span></div>` : '';
+}
+
+// ---------- Audio hooks ----------
+bus.on('coverChanged', ({ inCover }) => { if (running) audio.play(inCover ? 'coverEnter' : 'coverExit'); });   // cover foley
+bus.on('enemyKilled', () => audio.enemyDeathScream());   // random scream, pitch 0.95-1.05; multi-kills stagger 0.05 s, max 3
+bus.on('bossIntro', () => audio.play('bossWarning'));     // alarm + western showdown sting
+
+// ---------- Debug Boss Override: Shift+1 Vance, Shift+2 Kane, Shift+3 El Cañón, Shift+4 Rattlesnake Jack ----------
+// (fights that boss right now; during a rail walk it waits until you arrive). Also: ?boss=jack in the URL, or
+// __game.forceBoss('kane') in the console.
+addEventListener('keydown', e => {
+  if (!running || !e.shiftKey) return;
+  const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
+  if (i >= 0) { e.preventDefault(); if (encounter.forceBoss(BOSS_ORDER[i])) hud.callout(`DEBUG: ${BOSS_ORDER[i].toUpperCase()}`, 900); }
+});
+
+// ---------- Game flow ----------
+const overlay = document.getElementById('overlay');
+const startBtn = document.getElementById('start');
+let running = false;
+
+// ---------- Main menu ----------
+//  Background: a random town view from the stage generator, drifting very slowly left -> right;
+//  every ~22 s it fades through black to a new random view.
+const menuEl = document.getElementById('menu'), fadeEl = document.getElementById('fade');
+const tutEl = document.getElementById('tutorial'), tutBtn = document.getElementById('tutorial-btn');
+const optEl = document.getElementById('options'), optBtn = document.getElementById('options-btn');
+const menuItems = [startBtn, tutBtn, optBtn];
+const MENU_VIEW_TIME = 22, MENU_FADE = 0.9;
+const menuCam = { active: true, pos: new THREE.Vector3(), look: new THREE.Vector3(), right: new THREE.Vector3(), from: 0, to: 0, t: 0, switching: false };
+function setMenuView(st) {
+  const dir = st.look.clone().sub(st.pos).setY(0).normalize();
+  const right = new THREE.Vector3().crossVectors(dir, UP).normalize();
+  // how far the camera can slide each way before it would run into a wall
+  const room = sign => { const h = castFrom(st.pos, right.clone().multiplyScalar(sign), 8 * unit); return h ? Math.max(0, h.distance - 1.2 * unit) : 8 * unit; };
+  Object.assign(menuCam, { pos: st.pos.clone(), look: st.look.clone(), right, from: -Math.min(3 * unit, room(-1)), to: Math.min(3 * unit, room(1)), t: 0, switching: false });
+}
+function nextMenuView() { const st = makeStage(null); if (st) setMenuView(st); }
+function updateMenuCamera(dt) {
+  menuCam.t += dt;
+  if (!menuCam.switching && menuCam.t > MENU_VIEW_TIME - MENU_FADE) {        // fade out, swap view while black, fade in
+    menuCam.switching = true; fadeEl.classList.remove('clear');
+    setTimeout(() => { if (!menuCam.active) return; nextMenuView(); requestAnimationFrame(() => fadeEl.classList.add('clear')); }, MENU_FADE * 1000);
+  }
+  const k = Math.min(1, menuCam.t / MENU_VIEW_TIME), s = THREE.MathUtils.lerp(menuCam.from, menuCam.to, k);
+  camera.position.copy(menuCam.pos).addScaledVector(menuCam.right, s);
+  lookTmp.copy(menuCam.look).addScaledVector(menuCam.right, s * 0.8);   // slight parallax turn as it slides
+  camera.lookAt(lookTmp); camera.updateMatrixWorld();
+}
+function selectItem(el) { for (const m of menuItems) m.classList.toggle('sel', m === el); }
+function showMenu() {
+  document.body.classList.add('in-menu'); menuEl.hidden = false; overlay.style.display = 'none'; document.body.classList.remove('result-on');
+  timeOfDay.set('dusk');
+  menuCam.active = true; nextMenuView(); selectItem(startBtn); startBtn.focus({ preventScroll: true });
+  showBest();
+  audio.menuMusic.play();
+  requestAnimationFrame(() => fadeEl.classList.add('clear'));
+}
+function startFromMenu() {
+  if (startBtn.disabled || menuEl.hidden) return;
+  audio.menuMusic.stop();
+  sfx.unlock();                                   // inside the click: browsers only allow audio after a user gesture
+  fadeEl.classList.remove('clear');
+  setTimeout(() => {
+    menuEl.hidden = true; document.body.classList.remove('in-menu'); menuCam.active = false;
+    newGame();                                    // builds the first stage while the screen is black
+    requestAnimationFrame(() => fadeEl.classList.add('clear'));
+  }, 450);
+}
+function openTutorial() {
+  tutEl.hidden = false; requestAnimationFrame(() => tutEl.classList.add('open'));
+  tutEl.querySelector('.ok').focus({ preventScroll: true });
+}
+function closeTutorial() {
+  tutEl.classList.remove('open'); setTimeout(() => { tutEl.hidden = true; }, 200); tutBtn.focus({ preventScroll: true });
+}
+// ---------- Option: music / sound effects on-off (remembered in this browser) ----------
+const optMusic = document.getElementById('opt-music'), optSfx = document.getElementById('opt-sfx'), optItems = [optMusic, optSfx, optEl.querySelector('.ok')];
+function syncOptions() { optMusic.setAttribute('aria-checked', audio.musicOn); optSfx.setAttribute('aria-checked', audio.sfxOn); }
+optMusic.addEventListener('click', () => { audio.setMusic(!audio.musicOn); syncOptions(); if (audio.musicOn && !menuEl.hidden) audio.menuMusic.play(); });
+optSfx.addEventListener('click', () => { audio.setSfx(!audio.sfxOn); syncOptions(); if (audio.sfxOn) sfx.click(); });
+function openOptions() {
+  syncOptions(); optEl.hidden = false; requestAnimationFrame(() => optEl.classList.add('open'));
+  optMusic.focus({ preventScroll: true });
+}
+function closeOptions() { optEl.classList.remove('open'); setTimeout(() => { optEl.hidden = true; }, 200); optBtn.focus({ preventScroll: true }); }
+optBtn.addEventListener('click', openOptions);
+optEl.querySelector('.ok').addEventListener('click', closeOptions);
+optEl.addEventListener('click', e => { if (e.target === optEl) closeOptions(); });
+for (const o of optItems) { o.addEventListener('pointerenter', () => o.focus({ preventScroll: true })); o.addEventListener('focus', () => optItems.forEach(x => x.classList.toggle('sel', x === o))); }
+// ---------- Full screen (icon top-left of the menu) ----------
+const fsBtn = document.getElementById('fs-btn');
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+fsBtn.addEventListener('click', () => {
+  const de = document.documentElement;
+  if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  else (de.requestFullscreen || de.webkitRequestFullscreen)?.call(de)?.catch?.(() => {});
+  fsBtn.blur();
+});
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => {
+  const on = !!fsEl(); fsBtn.classList.toggle('on', on); fsBtn.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen'); fsBtn.title = on ? 'Exit full screen' : 'Full screen';
+});
+startBtn.addEventListener('click', startFromMenu);
+tutBtn.addEventListener('click', openTutorial);
+for (const m of menuItems) { m.addEventListener('pointerenter', () => !m.disabled && m.focus({ preventScroll: true })); m.addEventListener('focus', () => selectItem(m)); }
+tutEl.querySelector('.ok').addEventListener('click', closeTutorial);
+tutEl.querySelector('.x').addEventListener('click', closeTutorial);
+tutEl.addEventListener('click', e => { if (e.target === tutEl) closeTutorial(); });
+addEventListener('keydown', e => {
+  if (!tutEl.hidden) { if (e.key === 'Escape' || e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); closeTutorial(); } return; }
+  if (!optEl.hidden) {
+    e.stopPropagation();
+    const i = Math.max(0, optItems.indexOf(document.activeElement));
+    if (e.key === 'Escape') { e.preventDefault(); closeOptions(); }
+    else if (['ArrowDown', 'KeyS'].includes(e.code)) { e.preventDefault(); optItems[(i + 1) % optItems.length].focus(); }
+    else if (['ArrowUp', 'KeyW'].includes(e.code)) { e.preventDefault(); optItems[(i - 1 + optItems.length) % optItems.length].focus(); }
+    else if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); optItems[i].click(); }
+    return;
+  }
+  if (menuEl.hidden) return;
+  const live = menuItems.filter(m => !m.disabled), i = Math.max(0, live.findIndex(m => m.classList.contains('sel')));
+  if (['ArrowDown', 'KeyS'].includes(e.code)) { e.preventDefault(); live[(i + 1) % live.length].focus(); }
+  if (['ArrowUp', 'KeyW'].includes(e.code)) { e.preventDefault(); live[(i - 1 + live.length) % live.length].focus(); }
+  if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); live[i]?.click(); }
+}, true);
+for (const el of [menuEl, tutEl, optEl, overlay]) for (const ev of ['pointerdown', 'contextmenu']) el.addEventListener(ev, e => e.stopPropagation());   // menu clicks never reach the game
+
+startBtn.disabled = false; progressEl.textContent = '';
+showMenu();
+
+function newGame() {
+  overlay.style.display = 'none'; document.body.classList.remove('result-on');
+  enemies.clear(); fx.clear();
+  for (const d of debris) scene.remove(d.hat); debris.length = 0;
+  player.reset(); player.enabled = true;
+  score.reset();
+  ctx.barrels.clear(); ctx.civilians.clear(); deadeye.reset(); resetPerks(ctx);
+  stopSlowmo(); document.body.classList.remove('deadeye'); rewardEl.hidden = true; rewardEl.classList.remove('open');
+  sfx.unlock();
+  audio.music.start();                    // BGM fades in
+  running = true;
+  timeOfDay.pickRandom();                 // daylight or night, at random every game
+  encounter.start();
+}
+bus.on('gameOver', ({ reason }) => {
+  if (!running) return;
+  audio.music?.stop();                    // BGM fades out
+  running = false; player.enabled = false; score.running = false;
+  deadeye.stop(); stopSlowmo(); document.body.classList.remove('deadeye');
+  const acc = player.shots ? Math.round(player.hits / player.shots * 100) : 0;
+  const prevBest = loadBest(), newBest = score.score > 0 && (!prevBest || score.score > prevBest.score);
+  if (newBest) saveBest({ score: score.score, area: encounter.node, kills: score.kills, date: new Date().toISOString().slice(0, 10) });
+  const best = loadBest();
+  overlay.className = 'result'; document.body.classList.add('result-on');   // clean scene behind the board
+  overlay.innerHTML = `<div class="rs" role="dialog" aria-label="Result: ${reason === 'time' ? "time's up" : 'game over'}">
+    <div class="board">
+      <img class="head" src="_asset/ui/result_header.png" alt="Kill Shot Legacy Remake - Result">
+      ${newBest ? '<div class="newbest">NEW BEST!</div>' : ''}
+      <div class="score"><span>Score</span><b>${score.score.toLocaleString()}</b></div>
+      <div class="stats">
+        <div><b>${encounter.node}</b><i>reached<br>area</i></div>
+        <div><b>${score.kills}</b><i>outlaws<br>down</i></div>
+        <div><b>${score.bestStreak}</b><i>best<br>streak</i></div>
+      </div>
+      <div class="acc">Accuracy ${acc}%${best && !newBest ? ` &middot; Best ${best.score.toLocaleString()}` : ''}</div>
+      <div class="btns"><button id="again" class="again" aria-label="Ride again"></button><button id="to-menu" class="next" aria-label="Main menu"></button></div>
+    </div></div>`;
+  overlay.style.display = 'flex';
+  document.getElementById('again').addEventListener('click', newGame);
+  document.getElementById('to-menu').addEventListener('click', () => {
+    fadeEl.classList.remove('clear');
+    setTimeout(() => { enemies.clear(); fx.clear(); ctx.barrels.clear(); ctx.civilians.clear(); encounter.removeCover?.(); showMenu(); }, 450);
+  });
+});
+
+// ---------- Camera ----------
+let debugCam = null; // set from the console to hold the camera for screenshots
+const lookTmp = new THREE.Vector3();
+function updateCamera(realDt) {
+  if (debugCam) { camera.position.copy(debugCam.p); camera.lookAt(debugCam.L); return; }
+  if (menuCam.active && !running) { updateMenuCamera(realDt); return; }
+  player.cameraOffset(encounter.cam.pos, encounter.cam.look, camera.position, lookTmp);   // rail + cover pose
+  const env = slowmo?.point ? slowmo.env : 0;
+  if (env > 0) lookTmp.lerp(slowmo.point, 0.3 * env);                                    // slow-mo: lean toward the kill
+  camera.lookAt(lookTmp);
+  const fov = BASE_FOV * (1 - 0.16 * env);
+  if (Math.abs(camera.fov - fov) > 1e-3) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  shake.update(realDt); shake.apply(camera, unit);                                          // trauma on top, never accumulated
+  cameraPunch.update(realDt); cameraPunch.apply(camera);                                    // per-shot micro punch
+  camera.updateMatrixWorld();
+}
+
+// distance (in metres) to the world under the crosshair, so the gun barrel converges on it
+const aimRay = new THREE.Raycaster(); aimRay.firstHitOnly = true;
+let aimDistCache = 15, aimFrame = 0;
+function aimDistance() {
+  if (++aimFrame % 3) return aimDistCache;
+  aimRay.setFromCamera(new THREE.Vector2(player.aim.x, player.aim.y), camera);
+  const h = aimRay.intersectObjects(cityMeshes, false)[0];
+  aimDistCache = h ? h.distance / unit : 40;
+  return aimDistCache;
+}
+
+// ---------- Main loop ----------
+const clock = new THREE.Clock();
+function tick() {
+  frame(Math.min(clock.getDelta(), 0.05));
+  requestAnimationFrame(tick);
+}
+function frame(dt) {
+  const realDt = dt;
+  if (hitStop > 0) { hitStop -= dt; dt *= 0.15; }
+  let timeScale = 1;
+  if (slowmo) {
+    slowmo.t += realDt; const k = slowmo.t / slowmo.dur;
+    if (k >= 1) stopSlowmo();
+    else { slowmo.env = k < 0.7 ? Math.min(1, k / 0.08) : 1 - (k - 0.7) / 0.3; timeScale = THREE.MathUtils.lerp(1, slowmo.scale, slowmo.env); }
+  }
+  if (deadeye.active) timeScale = Math.min(timeScale, DEADEYE.timeScale);
+  dt *= timeScale;
+  if (running) {
+    player.update(deadeye.active ? realDt : dt);   // Deadeye: the world slows, your gun doesn't
+    encounter.update(dt);
+    enemies.update(dt);
+    ctx.barrels.update(dt);
+    ctx.civilians.update(dt);
+    score.update(dt);
+    deadeye.update(realDt);
+  }
+  fx.update(dt);
+  viewmodel.update(realDt, {
+    expose: player.enabled ? player.expose : 0, moving: player.state === 'MOVING',
+    aim: player.aim, aimDist: aimDistance(), hidden: !running,
+  });
+  updateCamera(realDt);
+  for (let i = puffs.length - 1; i >= 0; i--) {
+    const p = puffs[i]; p.t += dt; const k = p.t / p.life;
+    p.s.scale.setScalar(p.size * (1 + k)); p.s.material.opacity = 1 - k;
+    if (k >= 1) { scene.remove(p.s); puffs.splice(i, 1); }
+  }
+  for (let i = debris.length - 1; i >= 0; i--) {
+    const h = debris[i]; h.t += dt;
+    if (h.hat.position.y > h.floor + 0.02 * unit) {
+      h.v.y -= 14 * unit * dt;
+      h.hat.position.addScaledVector(h.v, dt);
+      h.hat.rotation.x += h.spin.x * dt; h.hat.rotation.y += h.spin.y * dt; h.hat.rotation.z += h.spin.z * dt;
+    } else { h.hat.position.y = h.floor + 0.02 * unit; h.hat.rotation.x *= 0.8; h.hat.rotation.z *= 0.8; }
+    if (h.t > 3) { scene.remove(h.hat); debris.splice(i, 1); }
+  }
+  hud.update(dt);
+  audio.update(realDt, { running, encounterState: encounter.state, inCover: player.inCover, timer: score.timer });   // BGM mood + urgency
+  timeOfDay.update(realDt);
+  mist.update(dt);
+  sky.position.copy(camera.position); sky.scale.setScalar(camera.far * 0.9);
+  renderer.autoClear = false; renderer.clear();
+  renderer.render(scene, camera);
+  viewmodel.render(renderer);                       // gun pass on top (depth cleared)
+}
+tick();
+window.__game = { ctx, audio, fx, shake, player, enemies, score, encounter, hud, bus, GANG, buildCowboy, pose, cityBox,
+  forceBoss: (id) => encounter.forceBoss(id), bosses: ctx.bosses, deadeye, startSlowmo,
+  step: (seconds, dt = 1 / 60) => { for (let t = 0; t < seconds; t += dt) frame(dt); },   // advance the game by hand (testing)
+  setDebugCam: (v) => debugCam = v, get running() { return running; } };
+</script>
+</body>
+</html>
