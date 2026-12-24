@@ -358,17 +358,36 @@ function standsWell(ctx, p, half = BODY_HALF) {
   }
   return !hitWorld(ctx, p.clone().addScaledVector(UP, 0.05 * u), UP, 3.2 * u);       // head-room for the hat
 }
+/** Is a boss standing at `p` properly on the player's screen? Returns a test for this street and screen shape (a phone
+ *  held upright sees a much narrower slice of the street): his whole width inside the picture, chest and head too. */
+function frameTest(ctx, stage, scale = 1.6) {
+  const u = ctx.unit, E = PLAYER.exposedOffset, cam = new THREE.PerspectiveCamera(ctx.camera.fov, ctx.camera.aspect, 0.05, 200);
+  const fwd = stage.look.clone().sub(stage.pos).setY(0).normalize();
+  cam.position.copy(stage.pos).addScaledVector(fwd, E.forward * u).addScaledVector(UP, E.up * u);
+  cam.lookAt(stage.look); cam.updateMatrixWorld();
+  const side = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), v = new THREE.Vector3();
+  const at = (p, h, off) => v.copy(p).addScaledVector(UP, h * scale * u).addScaledVector(side, off * scale * u).project(cam);
+  const test = p => {
+    let q = at(p, 1.2, 0); if (q.z > 1 || Math.abs(q.x) > 0.75 || q.y < -0.8) return false;
+    if (at(p, 1.75, 0).y > 0.95) return false;
+    return [-0.42, 0.42].every(off => Math.abs(at(p, 1.2, off).x) < 0.94);
+  };
+  test.aspect = ctx.camera.aspect;
+  test.halfAngle = Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect);         // half the width of the view, in radians
+  return test;
+}
 /** Boss nodes: only on the street, in plain view in front of the buildings (never on a roof, platform, porch top or
  *  behind a fence). Street-level outlaw spots that a boss fits on and the player can see head-to-toe, topped up with
  *  open-street spots found by scanning the view. */
-function groundNodes(ctx, stage) {
+function groundNodes(ctx, stage, scale) {
+  const framed = frameTest(ctx, stage, scale);
   const u = ctx.unit, eye = stage.pos, street = eye.y - 1.6 * u;                    // the camera stands 1.6 m above the street
   const inView = p => [0.25, 1.0, 1.75].every(h => {                                 // legs, chest and head visible, nothing in between
     const t = p.clone().addScaledVector(UP, h * u), to = t.clone().sub(eye), d = to.length();
     return !hitWorld(ctx, eye, to.normalize(), d - 0.3 * u);
   });
   const good = p => { const d = p.distanceTo(eye) / u;
-    return Math.abs(p.y - street) < 0.3 * u && d > 6 && d < 20 && standsWell(ctx, p) && inView(p); };
+    return Math.abs(p.y - street) < 0.3 * u && d > 6 && d < 20 && framed(p) && standsWell(ctx, p) && inView(p); };
   const out = stage.spots.filter(s => good(s.p)).map(s => ({ p: s.p.clone(), spot: s, high: false }));
   // top up with open-street spots in front of the camera
   const cam = new THREE.PerspectiveCamera(); cam.copy(ctx.camera); cam.position.copy(eye); cam.lookAt(stage.look); cam.updateMatrixWorld();
@@ -385,7 +404,7 @@ function groundNodes(ctx, stage) {
   // A cramped street: relax the rules step by step, but NEVER leave the road (no roofs, awnings, porches, platforms).
   //  1) slimmer footprint, only chest + head need to be in view, a wider distance band
   const seeChest = p => [1.0, 1.6].every(h => { const t = p.clone().addScaledVector(UP, h * u), to = t.clone().sub(eye), d = to.length(); return !hitWorld(ctx, eye, to.normalize(), d - 0.3 * u); });
-  const relaxed = p => { const d = p.distanceTo(eye) / u; return Math.abs(p.y - street) < 0.3 * u && d > 4 && d < 24 && standsWell(ctx, p, 0.3) && seeChest(p); };
+  const relaxed = p => { const d = p.distanceTo(eye) / u; return Math.abs(p.y - street) < 0.3 * u && d > 4 && d < 24 && framed(p) && standsWell(ctx, p, 0.3) && seeChest(p); };
   for (const s of stage.spots) if (out.length < 6 && !out.some(o => o.p.distanceTo(s.p) < 2 * u) && relaxed(s.p)) out.push({ p: s.p.clone(), spot: s, high: false });
   //  2) points on the road straight ahead of the camera, snapped onto the street surface
   if (out.length < 2) {
@@ -407,15 +426,16 @@ function groundNodes(ctx, stage) {
     const t = p.clone().addScaledVector(UP, h * u), to = t.clone().sub(pop), d = to.length();
     return !hitWorld(ctx, pop, to.normalize(), d - 0.3 * u);
   }).length >= 2;
-  for (let i = out.length - 1; i >= 0; i--) if (!seen(out[i].p)) out.splice(i, 1);
-  if (out.length < 2) {
-    for (const dist of [8, 6, 10, 5, 12, 4, 14, 16, 3.5]) for (const ang of [0, 12, -12, 24, -24, 36, -36, 48, -48, 60, -60]) {
+  for (let i = out.length - 1; i >= 0; i--) if (!framed(out[i].p) || !seen(out[i].p)) out.splice(i, 1);
+  for (const apart of [2, 1.2]) {                                                    // second pass: spots may be closer together
+    if (out.length >= 2) break;
+    for (const dist of [8, 6, 10, 5, 12, 7, 9, 14, 4, 16, 18, 3.5]) for (const k of [0, 0.15, -0.15, 0.3, -0.3, 0.45, -0.45, 0.6, -0.6, 0.75, -0.75]) {   // across the screen, never past its edges
       if (out.length >= 4) break;
-      const dir = fwd0.clone().applyAxisAngle(UP, ang * Math.PI / 180);
+      const dir = fwd0.clone().applyAxisAngle(UP, k * framed.halfAngle);
       const q = eye.clone().addScaledVector(dir, dist * u); q.y = street;
       const fy = floorAt(ctx, q, street); if (fy === null || Math.abs(fy - street) > 0.3 * u) continue;
       q.y = fy;
-      if (out.some(o => o.p.distanceTo(q) < 2 * u) || !standsWell(ctx, q, 0.25) || !seen(q)) continue;
+      if (!framed(q) || out.some(o => o.p.distanceTo(q) < apart * u) || !standsWell(ctx, q, 0.25) || !seen(q)) continue;
       out.push({ p: q, spot: null, high: false });
     }
   }
@@ -493,7 +513,15 @@ export class BossController {
   muzzle(which) { return this.rig.muzzle(which); }
 
   // ---- placement ----
-  pickNodes() { return groundNodes(this.ctx, this.stage); }
+  pickNodes() { return groundNodes(this.ctx, this.stage, this.data.scale); }
+  /** Is a spot inside the picture on this screen? If the window was resized or the phone turned, the spots are picked again. */
+  onScreen(p = this.c.root.position) {
+    if (this.framed?.aspect !== this.ctx.camera.aspect) {
+      const first = !this.framed; this.framed = frameTest(this.ctx, this.stage, this.data.scale);
+      if (!first) this.nodes = this.pickNodes();
+    }
+    return this.framed(p);
+  }
   setNode(n) { this.node = n; this.spotObj = n.spot || n; }
   farNode(minDist = 3) {
     const u = this.ctx.unit, here = this.c.root.position;
@@ -542,7 +570,7 @@ export class BossController {
   /** A spot (other than this one) the player can see him at right now; the nearest one wins. */
   visibleNode() {
     const eye = this.popEye(), here = this.c.root.position;
-    const ok = this.nodes.filter(n => n !== this.node && this.seenFrom(eye, n.p)).sort((a, b) => a.p.distanceTo(here) - b.p.distanceTo(here));
+    const ok = this.nodes.filter(n => n !== this.node && this.onScreen(n.p) && this.seenFrom(eye, n.p)).sort((a, b) => a.p.distanceTo(here) - b.p.distanceTo(here));
     return ok[0] || this.farNode();
   }
   toCamYaw() { return faceYaw(this.c.root.position, this.ctx.camera.position); }
@@ -804,10 +832,10 @@ export class BossController {
       this.act.t = 0; this.act.done = false; this.act.start?.();
     }
     this.entering = this.act.name === 'rise' || (this.act.name === 'move' && this.cycle === 0);
-    // Never fight from out of sight: if a wall / post / building hides him while he is about to attack,
+    // Never fight from out of sight: if a wall / post / building hides him or he is off the screen while he is about to attack,
     // he cancels the attack and moves to a spot the player can see.
     if (ATTACKS.has(this.act.name) && o.visible) {
-      if ((this.seenT = (this.seenT ?? 0) - dt) <= 0) { this.seenT = 0.15; this.isSeen = this.seenFrom(this.popEye()); }
+      if ((this.seenT = (this.seenT ?? 0) - dt) <= 0) { this.seenT = 0.15; this.isSeen = this.seenFrom(this.popEye()) && (this.onScreen() || !this.nodes.some(n => n !== this.node && this.onScreen(n.p))); }
       this.hiddenT = this.isSeen ? 0 : (this.hiddenT || 0) + dt;
       if (this.hiddenT > 0.2) { this.hiddenT = 0; this.isSeen = true; this.interruptWith(this.goTo(this.visibleNode(), 0.9), this.wait(0.35));
         this.act = this.queue.shift(); this.act.t = 0; this.act.done = false; this.act.start?.(); }
@@ -1029,7 +1057,7 @@ class JackBoss extends BossController {
   // Jack fights from the street (in plain view in front of the buildings); the far end suits a sniper,
   // so the furthest spots come first.
   pickNodes() {
-    return groundNodes(this.ctx, this.stage).sort((a, b) => b.p.distanceTo(this.stage.pos) - a.p.distanceTo(this.stage.pos));
+    return groundNodes(this.ctx, this.stage, this.data.scale).sort((a, b) => b.p.distanceTo(this.stage.pos) - a.p.distanceTo(this.stage.pos));
   }
   enter() {
     this.phase = 1; this.hpFloor = this.maxHp * 0.75; this.decoys = []; this.hunting = false; this.stunned = false;
