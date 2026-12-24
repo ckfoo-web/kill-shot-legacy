@@ -397,7 +397,7 @@ addEventListener('resize', () => {
 const loader = new GLTFLoader();
 const progressEl = document.getElementById('progress');
 const cityGltf = await new Promise((res, rej) => loader.load('_asset/western_city.glb', res,
-  e => { if (e.total) progressEl.textContent = `Loading town ${Math.round(e.loaded / e.total * 100)}%`; }, rej));
+  e => { progressEl.textContent = `Loading town ${Math.min(100, Math.round(e.loaded / 13581060 * 100))}%`; }, rej));   // real file size: compressed hosts such as GitHub Pages report a smaller total
 const city = cityGltf.scene;
 scene.add(city);
 city.updateMatrixWorld(true);
