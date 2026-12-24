@@ -63,25 +63,26 @@ export const ENEMY = {
   carrierChance: 0.17,          // chance an outlaw is a gold supply carrier (always drops a weapon pickup)
 };
 
+// models: which rigged cowboy(s) this type wears (ids in js/posse.js). `look` / `base` only matter for the old built-in fallback figure.
 export const ARCHETYPES = {
   grunt: {
-    label: 'Grunt', hp: 1, points: 100,
+    label: 'Grunt', hp: 1, points: 100, models: ['cowboy', 'gunslinger_black', 'frontiersman'],
     aim: [3.0, 2.0],            // slow aim timer (easy -> hard) before the telegraph
     regularShots: [1, 2],       // non-guaranteed shots during the aim phase
     telegraph: 0.6,
   },
   sniper: {
-    label: 'Elite Sniper', hp: 1, points: 300,
+    label: 'Elite Sniper', hp: 1, points: 300, models: ['outlaw_red'],   // the red outfit = sniper
     aim: [0, 0], regularShots: [0, 0],
     telegraph: 0.85,            // goes straight into Critical_Telegraph, a bit longer since there's no other warning
     look: { coat: 0x8e1c16, hat: 0x3a1410, band: 0xd8382c, shirt: 0x2a1c1a }, base: 4,  },
   armored: {
-    label: 'Armored', hp: 1, points: 400, shieldHp: 3,
+    label: 'Armored', hp: 1, points: 400, shieldHp: 3, models: ['sheriff'],
     aim: [3.2, 2.2], regularShots: [1, 2], telegraph: 0.6,
     look: { vest: 0x4a4a52 }, base: 1,
   },
   grenadier: {
-    label: 'Grenadier', hp: 1, points: 250,
+    label: 'Grenadier', hp: 1, points: 250, models: ['rancher'],
     aim: [2.6, 1.8], regularShots: [0, 0], telegraph: 0.6,
     throws: true, projectileTime: 1.5, projectileBonus: 150,
     look: { scarf: 0xd8382c }, base: 3,

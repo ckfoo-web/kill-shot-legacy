@@ -1,11 +1,13 @@
 // =====================================================================
-//  Civilians: a townswoman in a bright dress who sometimes steps out
+//  Civilians: a townswoman who sometimes steps out
 //  during a wave with her hands up. DON'T shoot her: -1 life and points.
 //  Let her get back to safety for a small bonus.
-//  The model is built here in code: a detailed, smooth-shaded townswoman (calico print, apron, lace, sculpted face).
+//  Who she is: one of the five rigged women in js/ladies.js. The older townswoman built here in code
+//  (calico print, apron, lace, sculpted face) is only a fallback if those model files are missing.
 // =====================================================================
 import * as THREE from 'three';
 import { sfx } from './audio.js';
+import { buildLady } from './ladies.js';
 
 export const CIVILIAN = {
   firstNode: 1, firstWave: 1,      // never in the very first wave of the game (area 1, wave 1)
@@ -267,7 +269,7 @@ export function poseCivilian(c, { hands = 0, walk = 0, t = 0, fall = 0 }) {
 export class Civilian {
   constructor(ctx, mgr, spotObj) {
     this.ctx = ctx; this.mgr = mgr; this.spotObj = spotObj; this.spot = spotObj.p.clone(); this.t = 0;
-    const c = this.c = buildCivilianModel();
+    const c = this.c = buildLady() || buildCivilianModel();
     c.root.scale.setScalar(ctx.unit);
     const sides = spotObj.entries.filter(e => e.type === 'side');
     this.entry = sides.length ? sides[Math.floor(Math.random() * sides.length)] : spotObj.entries[0];
@@ -284,7 +286,13 @@ export class Civilian {
     }
     this.state = 'enter';
     ctx.scene.add(c.root);
-    poseCivilian(c, {});
+    this.pose(0, {});
+  }
+  /** Rigged lady: play her clips (she steps out with her hands already up). Built-in figure: turn its joints. */
+  pose(dt, p) {
+    if (!this.c.animate) return poseCivilian(this.c, p);
+    const walking = !!this.from && (this.state === 'enter' || this.state === 'leave');
+    this.c.animate(dt, { walking, handsUp: !(walking && this.state === 'leave'), dying: this.state === 'dead' });
   }
   get active() { return this.state === 'enter' || this.state === 'stand' || this.state === 'leave'; }
   setState(s) { this.state = s; this.t = 0; }
@@ -297,11 +305,11 @@ export class Civilian {
         o.position.lerpVectors(this.from, this.spot, kk);
         o.rotation.y = this.state === 'enter' ? faceYaw(this.from, this.spot) : faceYaw(this.spot, this.from);
         if (k > 0.85 && this.state === 'enter') o.rotation.y = this.camYaw;
-        poseCivilian(c, { walk: this.t * 1.6, hands: this.state === 'enter' ? 0.35 : 0, t: this.t });
+        this.pose(dt, { walk: this.t * 1.6, hands: this.state === 'enter' ? 0.35 : 0, t: this.t });
       } else {
         o.position.copy(this.spot).addScaledVector(UP, -this.drop * (1 - easeOut(kk)));
         o.rotation.y = this.camYaw;
-        poseCivilian(c, { hands: kk, t: this.t });
+        this.pose(dt, { hands: kk, t: this.t });
       }
       if (k >= 1) {
         if (this.state === 'enter') { this.setState('stand'); }
@@ -309,13 +317,14 @@ export class Civilian {
       }
     } else if (this.state === 'stand') {
       o.rotation.y = this.camYaw;
-      poseCivilian(c, { hands: Math.min(1, this.t / 0.25), t: this.t });
+      this.pose(dt, { hands: Math.min(1, this.t / 0.25), t: this.t });
       if (this.t >= this.stay) this.setState('leave');
     } else if (this.state === 'dead') {
-      const k = easeOut(Math.min(1, this.t / 0.7));
-      o.rotation.x = -k * Math.PI / 2 * 0.95;
-      if (this.t > 1.6) for (const m of c.mats) { m.transparent = true; m.opacity = Math.max(0, 1 - (this.t - 1.6) / 0.8); }
-      return this.t < 2.4;
+      const fade = c.animate ? c.deathTime + 0.3 : 1.6;                     // lies still for a moment, then fades out
+      if (c.animate) this.pose(dt, {});
+      else o.rotation.x = -easeOut(Math.min(1, this.t / 0.7)) * Math.PI / 2 * 0.95;
+      if (this.t > fade) for (const m of c.mats) { if (!m.transparent) { m.transparent = true; m.needsUpdate = true; } m.opacity = Math.max(0, 1 - (this.t - fade) / 0.8); }
+      return this.t < fade + 0.8;
     }
     return true;
   }
@@ -333,7 +342,7 @@ export class Civilian {
     sfx.hurt?.();
     this.ctx.bus.emit('civilianShot', { point: (point || this.spot).clone(), points: CIVILIAN.penaltyPoints, lives: CIVILIAN.penaltyLives });
   }
-  dispose() { this.ctx.scene.remove(this.c.root); }
+  dispose() { this.ctx.scene.remove(this.c.root); this.c.dispose?.(); }
 }
 
 export class CivilianManager {

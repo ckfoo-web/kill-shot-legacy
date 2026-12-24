@@ -56,7 +56,8 @@ export class Enemy {
     const G = ctx.GANG;
     let def = { ...G[this.arch.base ?? Math.floor(Math.random() * 4)], ...(this.arch.look || {}) };
     if (this.carrier) def = { ...def, band: 0xf0c040, hatStar: true };
-    const c = this.c = ctx.buildCowboy(def);
+    // rigged cowboy (js/posse.js); the old built-in figure is only a fallback if the model file is missing
+    const c = this.c = ctx.buildOutlaw?.(mgr.pickModel(this.arch.models)) || ctx.buildCowboy(def);
     this.hp = this.arch.hp; this.shieldHp = this.arch.shieldHp || 0;
     if (this.shieldHp) this.buildShield();
     this.baseEmissive = this.carrier ? 0x5a3800 : 0x000000;
@@ -177,7 +178,7 @@ export class Enemy {
       this.ctx.bus.emit('enemyHit', { enemy: this, killed: false, shield: true, point: info.point });
       return { killed: false, shield: true };
     }
-    const headshot = local.y > 1.55 || !!this.ctx.deadeye?.active;   // Deadeye: every hit is a headshot
+    const headshot = info.object?.userData.head || local.y > (this.c.headY ?? 1.55) || !!this.ctx.deadeye?.active;   // Deadeye: every hit is a headshot
     this.hp -= dmg;
     if (this.hp > 0) {
       this.flinch(wasTelegraphing);
@@ -339,7 +340,7 @@ export class Enemy {
     if (t > 1.3) o.position.y -= (t - 1.3) * 0.6 * u;   // sink into the dust
     return t <= 2.1;
   }
-  dispose() { this.ctx.scene.remove(this.c.root); if (this.shield) this.ctx.scene.remove(this.shield); }
+  dispose() { this.ctx.scene.remove(this.c.root); if (this.shield) this.ctx.scene.remove(this.shield); this.c.dispose?.(); }
 }
 
 // ---------------------------------------------------------------------
@@ -484,6 +485,11 @@ export class EnemyManager {
     const e = new Enemy(this.ctx, this, spec, spotObj, difficulty);
     this.enemies.push(e);
     return e;
+  }
+  /** One of an outlaw type's models, preferring one that nobody on screen is wearing. */
+  pickModel(models = []) {
+    const worn = new Set(this.alive.map(e => e.c?.posse)), fresh = models.filter(m => !worn.has(m)), from = fresh.length ? fresh : models;
+    return from[Math.floor(Math.random() * from.length)];
   }
   addProjectile(p) { this.projectiles.push(p); }
   addPickup(p) { this.pickups.push(p); }

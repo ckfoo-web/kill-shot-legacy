@@ -277,7 +277,7 @@
       <section class="wide">
         <h3>Town Life &amp; Tricks</h3>
         <ul>
-          <li>Townswomen in <b>bright dresses</b> sometimes step out with their hands up &mdash; <span class="red">don't shoot them</span> (&minus;1 life, &minus;1,000 points). Let them get away for +300</li>
+          <li><b>Townswomen in long skirts</b> sometimes step out with their hands up &mdash; <span class="red">don't shoot them</span> (&minus;1 life, &minus;1,000 points). Let them get away for +300</li>
           <li>Shoot a red <b>powder barrel</b> to blow up every outlaw standing near it</li>
           <li><b>Deadeye</b>: kills fill the meter; when it's full press <kbd>F</kbd> (or tap the meter) for 5 s of slow motion where every hit is a headshot</li>
           <li>After each boss, choose <b>1 of 3 upgrades</b> for the rest of the run. Bosses turn nastier below half health</li>
@@ -351,9 +351,11 @@ import { CombatFX, CameraShake, CameraPunch } from './js/fx.js';
 import { WeaponViewModel } from './js/viewmodel.js';
 import { BarrelManager } from './js/barrels.js';
 import { CivilianManager } from './js/civilian.js';
+import { loadLadies } from './js/ladies.js';
 import { Deadeye, DEADEYE } from './js/deadeye.js';
 import { TimeOfDay, makeSky } from './js/timeOfDay.js';
 import { GroundMist } from './js/groundMist.js';
+import { loadPosse, buildOutlaw } from './js/posse.js';
 import { rollPerks, applyPerk, resetPerks } from './js/perks.js';
 // fast ray casts against the town (line-of-sight checks run thousands of rays per stage)
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
@@ -395,9 +397,12 @@ addEventListener('resize', () => {
 
 // ---------- Load the town ----------
 const loader = new GLTFLoader();
+const posseLoading = Promise.all([loadPosse(), loadLadies()]);   // rigged outlaws and townswomen download alongside the town
 const progressEl = document.getElementById('progress');
 const cityGltf = await new Promise((res, rej) => loader.load('_asset/western_city.glb', res,
   e => { progressEl.textContent = `Loading town ${Math.min(100, Math.round(e.loaded / 13581060 * 100))}%`; }, rej));   // real file size: compressed hosts such as GitHub Pages report a smaller total
+progressEl.textContent = 'Loading characters…';
+await posseLoading;
 const city = cityGltf.scene;
 scene.add(city);
 city.updateMatrixWorld(true);
@@ -990,7 +995,7 @@ const debris = [];   // flying hats and broken shields
 // =====================================================================
 const bus = new EventBus();
 const ctx = {
-  bus, scene, camera, unit, GANG, buildCowboy, pose, puff, ringTex, debris, castDown, makeStage, cityMeshes,
+  bus, scene, camera, unit, GANG, buildCowboy, buildOutlaw: id => buildOutlaw(id, unit), pose, puff, ringTex, debris, castDown, makeStage, cityMeshes,
   worldMeshes: () => (encounter.coverMeshes && encounter.coverMeshes.length ? cityMeshes.concat(encounter.coverMeshes) : cityMeshes),
   encounterEye: () => encounter.cam.pos,
   callout: (t) => hud.callout(t),
