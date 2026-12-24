@@ -66,7 +66,8 @@ export const SOUNDS = {
   // and they load automatically on START; missing numbers are skipped, and with no files
   // at all a synthesized scream plays instead.
   enemyDeathScreams: {
-    url: null,                 // website version: the built-in synthesized scream (or list your own clips here: ['_asset/audio/my_scream.mp3'])
+    folder: '_asset/audio/', prefix: 'enemy_die_', count: 6, extensions: ['.wav', '.ogg', '.mp3'],
+    url: ['_asset/Minecraft Damage - Sound Effect - Sounds for Creator.mp3'],   // explicit list wins over the numbered files; null = use enemy_die_NN
     volume: 1.1, pitch: [0.95, 1.05], bus: 'voice',
     trimSilence: true,         // cut lead-in silence (0.2 s in this file) and the quiet tail so the sound lands on the kill
     maxVoices: 3,              // overlap cap (multi-kills)
