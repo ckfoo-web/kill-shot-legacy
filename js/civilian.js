@@ -293,7 +293,7 @@ export class Civilian {
   pose(dt, p) {
     if (!this.c.animate) return poseCivilian(this.c, p);
     const walking = !!this.from && (this.state === 'enter' || this.state === 'leave');
-    this.c.animate(dt, { walking, handsUp: !(walking && this.state === 'leave'), dying: this.state === 'dead' });
+    this.c.animate(dt, { walking, handsUp: !(walking && this.state === 'leave'), dying: this.state === 'dead', standing: this.state === 'stand' });
   }
   get active() { return this.state === 'enter' || this.state === 'stand' || this.state === 'leave'; }
   setState(s) { this.state = s; this.t = 0; }

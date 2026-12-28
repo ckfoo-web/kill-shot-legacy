@@ -12,6 +12,15 @@ const SCALE = 1.0;               // 1.85 m with the hat
 const WALK_RATE = 1.7;           // speeds the Walk clip up so the boots keep pace with CIVILIAN.walkSpeed
 const ARMS = /^(Shoulder|UpperArm|ForeArm|Hand|Index|Middle|Ring|Pinky|Thumb|Basket)/;
 
+// Fear, on top of the clips: she flinches when she stops, then trembles harder and harder while she stands there.
+const FEAR = {
+  start: 0.3, full: 2.2,         // seconds of standing: the shaking starts to grow / is at its strongest
+  walking: 0.25,                 // how much she already shakes while stepping out with her hands up (0..1)
+  strength: 1.6,                 // overall size of the shaking: 0 = off, 1 = nervous, 2 = panic
+  startle: 0.55,                 // seconds the flinch lasts
+};
+const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb'];
+
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const protos = new Map();
 
@@ -80,8 +89,43 @@ export function buildLady(id) {
   act.Death.setLoop(THREE.LoopOnce).clampWhenFinished = true;
   let walk = null, hands = 1, dead = 0;
   const ease = (v, to, dt, time = 0.22) => v + Math.sign(to - v) * Math.min(Math.abs(to - v), dt / time);
-  /** Advance her clips: walking or standing, hands up or down. */
-  const animate = (dt, { walking = false, handsUp = true, dying = false }) => {
+  // ---- fear layer: small extra turns added to the bones after the clips. Axes as in the rest pose: x = her left, y = up, z = forward ----
+  const clean = {}; for (const n in bones) clean[n] = bones[n].quaternion.clone();
+  const seed = Math.random() * 100, q = new THREE.Quaternion(), r = new THREE.Quaternion(), e = new THREE.Euler();
+  let clock = 0, stood = 0, fear = 0;
+  const add = (n, x, y, z) => {                                                                            // degrees
+    if (!bones[n]) return;
+    r.copy(P.rest[n].q); q.setFromEuler(e.set(x * THREE.MathUtils.DEG2RAD, y * THREE.MathUtils.DEG2RAD, z * THREE.MathUtils.DEG2RAD)).multiply(r);
+    bones[n].quaternion.multiply(q.premultiply(r.invert()));
+  };
+  const shake = (hz, ph = 0) => { const t = (clock + seed) * Math.PI * 2 * hz; return 0.65 * Math.sin(t + ph) + 0.35 * Math.sin(t * 1.37 + ph * 2.3); };       // uneven, never quite repeats
+  const tremble = (dt, standing, up, live) => {
+    clock += dt; if (standing) stood += dt;
+    const { smoothstep } = THREE.MathUtils, to = standing ? Math.max(FEAR.walking, smoothstep(stood, FEAR.start, FEAR.full)) : FEAR.walking;
+    fear += (to - fear) * (1 - Math.exp(-dt * 6));
+    const f = fear * up * live * FEAR.strength * (0.8 + 0.2 * shake(0.7));                                  // comes in waves
+    const j = standing && stood < FEAR.startle ? Math.sin(Math.PI * Math.sqrt(stood / FEAR.startle)) * up * live : 0;      // flinch: fast in, slower out
+    if (f < 0.001 && j < 0.001) return;
+    const breath = Math.sin((clock + seed) * Math.PI * 2 * 1.7);                                            // short, fast breaths
+    add('Chest', -1.6 * f * breath - 5 * j, 0.9 * f * shake(8.1), 0.8 * f * shake(7.3, 1));
+    add('Neck', 3 * f - 3 * j, 0, 0);
+    add('Head', 3.5 * f + 1.1 * f * shake(8.7, 2) - 4 * j, 1.7 * f * shake(9.3) + 7 * f * Math.sin((clock + seed) * 2.6), 1.2 * f * shake(7.9, 4));                  // chattering, eyes darting left and right
+    add('Hair', 1.5 * f * shake(6.1, 1), 0, 1.5 * f * shake(6.7)); add('Skirt', 1.3 * f * shake(7.1, 3), 0, 1.3 * f * shake(7.7));
+    for (const [s, k] of [['L', 1], ['R', -1]]) {
+      const p = k * 1.9;
+      add('Shoulder_' + s, 0, 0, k * (4 * f + 7 * j + 1.2 * f * shake(7.4, p)));
+      add('UpperArm_' + s, 1.5 * f * shake(7.0, p), 0, k * 5 * j + 1.4 * f * shake(6.6, p + 1));
+      add('ForeArm_' + s, 1.8 * f * shake(7.8, p + 2), 0, 2.2 * f * shake(8.3, p));
+      add('Hand_' + s, 5 * f * shake(8.9, p), 3 * f * shake(7.6, p + 1), 5 * f * shake(8.2, p + 3) - k * 8 * j);
+      FINGERS.forEach((n, i) => { add(`${n}_A_${s}`, 2 * f * shake(9.1, p + i), 0, 5 * f * shake(8.6, p + i * 1.7)); add(`${n}_B_${s}`, 0, 0, 6 * f * shake(9.4, p + i * 1.3)); });
+      const b = 0.8 * f * shake(6.9, p) + 1.2 * f + 3 * j;                                                 // knees knock: bent a little more, never lifting the boots
+      add('UpLeg_' + s, -b, 0, -k * 0.15 * f * (1 + shake(6.9, p))); add('Leg_' + s, 2 * b, 0, 0); add('Foot_' + s, -b, 0, k * 0.15 * f * (1 + shake(6.9, p)));
+    }
+    add('Basket', 5 * f * shake(6.3), 0, 6 * f * shake(5.7, 2));
+  };
+  /** Advance her clips: walking or standing, hands up or down. standing = she has stopped in the open (fear builds up). */
+  const animate = (dt, { walking = false, handsUp = true, dying = false, standing = false }) => {
+    for (const n in clean) bones[n].quaternion.copy(clean[n]);                                              // take last frame's shaking off again
     if (walk === null) { walk = walking ? 1 : 0; for (const n in act) if (n !== 'Death') act[n].play(); act.WalkBody.timeScale = act.WalkArms.timeScale = WALK_RATE; }
     walk = ease(walk, walking ? 1 : 0, dt); hands = ease(hands, handsUp ? 1 : 0, dt, 0.45);
     if (dying) { if (!dead) act.Death.reset().play(); dead = Math.min(1, dead + dt / 0.12); }
@@ -92,6 +136,8 @@ export function buildLady(id) {
     if (dying) act.Death.setEffectiveWeight(dead);
     act.WalkBody.timeScale = act.WalkArms.timeScale = WALK_RATE;
     mixer.update(dt);
+    for (const n in clean) clean[n].copy(bones[n].quaternion);
+    tremble(dt, standing, up, live);
   };
   return { lady: id, root, body, mats, bones, animate, deathTime: P.clips.Death.duration,
            dispose: () => { mixer.stopAllAction(); mixer.uncacheRoot(model); skeleton.dispose(); for (const m of mats) m.dispose(); } };
