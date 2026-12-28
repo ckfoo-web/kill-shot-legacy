@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { ENEMY, ARCHETYPES, WEAPON_DROP, DROP, HEALTH_DROP, PLAYER } from './config.js';
 import { sfx } from './audio.js';
 import { shieldModel } from './posse.js';
+import { crateModel } from './crate.js';
 
 const { lerp, clamp, randFloat } = THREE.MathUtils;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -410,28 +411,33 @@ export class Dynamite {
 }
 
 // ---------------------------------------------------------------------
-// Weapon drop from a gold outlaw: a crate banded in the weapon's colour. Shoot / tap it to grab it
+// Weapon drop from a gold outlaw: a wooden crate glowing in the weapon's colour. Shoot / tap it to grab it
 // mid-fight, or it collects itself after floating for DROP.autoCollect seconds.
 export class WeaponDrop {
   constructor(ctx, mgr, at, weapon) {
     this.ctx = ctx; this.mgr = mgr; this.t = 0; this.taken = false; this.weapon = weapon;
     const tint = WEAPON_DROP[weapon].color;
     const g = this.obj = new THREE.Group();
-    const wood = new THREE.MeshStandardMaterial({ color: 0x9a6a3a, roughness: 0.8, flatShading: true });
-    const gold = new THREE.MeshStandardMaterial({ color: tint, emissive: new THREE.Color(tint).multiplyScalar(0.45), metalness: 0.6, roughness: 0.3 });
-    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.28), wood));
-    const b = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.06, 0.3), gold); g.add(b);
-    const glow = sprite(glowTex, tint, 0.7); glow.scale.setScalar(1.1); g.add(glow); this.glow = glow;
+    this.box = crateModel() || this.plainBox(tint); this.box.scale.setScalar(1.3); g.add(this.box);
+    g.rotation.set(0.32, faceYaw(at, ctx.camera.position), 0, 'YXZ');                   // leans toward the player, so the lid shows
+    const glow = sprite(glowTex, tint, 1); glow.scale.setScalar(1.9); glow.position.z = -0.4; glow.material.depthTest = true;   // a halo behind the crate, not over it
+    g.add(glow); this.glow = glow;
     this.hitbox = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6), new THREE.MeshBasicMaterial({ visible: false })); g.add(this.hitbox);
     g.scale.setScalar(ctx.unit);
     this.base = at.clone().addScaledVector(UP, 1.1 * ctx.unit);
     g.position.copy(at); ctx.scene.add(g);
   }
+  /** Simple banded box, only used when models/weapon_crate.glb did not load. */
+  plainBox(tint) {
+    const g = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ color: 0x9a6a3a, roughness: 0.8, flatShading: true });
+    const gold = new THREE.MeshStandardMaterial({ color: tint, emissive: new THREE.Color(tint).multiplyScalar(0.45), metalness: 0.6, roughness: 0.3 });
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.28), wood), new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.06, 0.3), gold)); return g;
+  }
   update(dt) {
     this.t += dt;
     const rise = Math.min(1, this.t / 0.4);
     this.obj.position.copy(this.base).addScaledVector(UP, (Math.sin(this.t * 3) * 0.08 - (1 - easeOut(rise)) * 1.0) * this.ctx.unit);
-    this.obj.rotation.y += dt * 2;
+    this.box.rotation.y += dt * 2;
     if (this.t >= DROP.autoCollect) this.collect();
     return !this.taken;
   }

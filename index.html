@@ -352,6 +352,7 @@ import { WeaponViewModel } from './js/viewmodel.js';
 import { BarrelManager } from './js/barrels.js';
 import { CivilianManager } from './js/civilian.js';
 import { loadLadies } from './js/ladies.js';
+import { loadCrate } from './js/crate.js';
 import { Deadeye, DEADEYE } from './js/deadeye.js';
 import { TimeOfDay, makeSky } from './js/timeOfDay.js';
 import { GroundMist } from './js/groundMist.js';
@@ -397,7 +398,7 @@ addEventListener('resize', () => {
 
 // ---------- Load the town ----------
 const loader = new GLTFLoader();
-const posseLoading = Promise.all([loadPosse(), loadLadies()]);   // rigged outlaws and townswomen download alongside the town
+const posseLoading = Promise.all([loadPosse(), loadLadies(), loadCrate()]);   // rigged outlaws and townswomen download alongside the town
 const progressEl = document.getElementById('progress');
 const cityGltf = await new Promise((res, rej) => loader.load('_asset/western_city.glb', res,
   e => { progressEl.textContent = `Loading town ${Math.min(100, Math.round(e.loaded / 13581060 * 100))}%`; }, rej));   // real file size: compressed hosts such as GitHub Pages report a smaller total
