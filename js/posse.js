@@ -3,13 +3,18 @@
 //  models/posse/<id>.glb (exported by _asset/blender_cowboy/posse/export_game.py): Body, Hat and Holstered meshes on a
 //  19-bone skeleton. Which outlaw type wears which model: config.js ARCHETYPES[].models. Bosses don't use this file.
 //
+//  The same files carry the clips Idle, Walk, Run, Hit and Death (added by _asset/blender_tools/game_clips.py).
+//
 //  buildOutlaw() returns the same parts as buildCowboy() in index.html (hips / torso / neck / legs / arms / hat / muzzles ...),
-//  so enemies.js poses both the same way: it turns plain joint groups, and sync() copies those turns onto the skeleton
-//  just before each draw.
+//  so enemies.js poses both the same way. Two layers make up what you see:
+//    animate(dt)  the clips: breathing and shifting weight, walking / running by the ground he covers, being hit, dying
+//    sync()       just before each draw: the joint groups turned by pose() (crouch, aim, recoil) on top of the clips.
+//                 A raised gun arm follows the joints exactly, so he still points straight at the player.
 // =====================================================================
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { clipReader, strideOf } from './motion.js';
 
 // gun: what he holds. 'rifle' / 'shotgun' are held in both hands, 'dual' = a revolver in each hand
 export const POSSE = {
@@ -25,20 +30,20 @@ const HIPS_Y = 0.95;            // standing hip height used by pose() in index.h
 const CROUCH = 0.8;             // these legs are a little shorter, so a crouch lowers the hips a little less
 
 const Q = () => new THREE.Quaternion(), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const DOWN = V(0, -1, 0), IDENT = Q();
+const DOWN = V(0, -1, 0), IDENT = Q(), { smoothstep, lerp } = THREE.MathUtils;
 const protos = new Map();
 
 /** Load every model. One that fails to load is skipped (its outlaws fall back to the old built-in figure). */
 export function loadPosse() {
   const loader = new GLTFLoader();
   return Promise.all(Object.keys(POSSE).map(id => loader.loadAsync(`models/posse/${id}.glb`)
-    .then(g => protos.set(id, prepare(g.scene)))
+    .then(g => protos.set(id, prepare(g)))
     .catch(e => console.warn(`[posse] ${id} not loaded, using the built-in outlaw`, e))));
 }
 export const posseReady = id => protos.has(id);
 
 /** Shared per-model data: rest pose, plain materials, the hat as a loose mesh. */
-function prepare(scene) {
+function prepare({ scene, animations }) {
   scene.updateMatrixWorld(true);
   const rest = {}, mats = new Map();
   scene.traverse(o => { if (o.isBone) rest[o.name] = { q: o.getWorldQuaternion(Q()), p: o.getWorldPosition(V()) }; });
@@ -61,7 +66,9 @@ function prepare(scene) {
   const align = {};
   for (const s of ['L', 'R']) for (const [a, b] of [['UpperArm_', 'ForeArm_'], ['ForeArm_', 'Hand_']])
     align[a + s] = Q().setFromUnitVectors(rest[b + s].p.clone().sub(rest[a + s].p).normalize(), DOWN);
-  return { scene, rest, align, hatPos, hatMeshes };
+  const clips = Object.fromEntries(['Idle', 'Walk', 'Run', 'Hit', 'Death'].map(n => [n, animations.find(a => a.name === n)]));
+  const stride = { walk: strideOf(scene, clips.Walk) || 1.2, run: strideOf(scene, clips.Run) || 2 };
+  return { scene, rest, align, hatPos, hatMeshes, clips, stride };
 }
 
 // ---------- guns held in the hand: muzzle points down the arm (-Y), sights toward +Z ----------
@@ -108,6 +115,7 @@ const HIT = [
 const capGeo = new THREE.SphereGeometry(1, 9, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.113, 0.108, 0.131);
 const unseen = new THREE.MeshBasicMaterial({ visible: false });
 const noRay = () => {};
+const ARM = /^(Shoulder|UpperArm|ForeArm|Hand)_/;
 
 /** Build one outlaw. Falls back to null if his model isn't loaded. */
 export function buildOutlaw(id, unit) {
@@ -167,9 +175,36 @@ export function buildOutlaw(id, unit) {
   const parentOf = {}; for (const n in bones) parentOf[n] = bones[n].parent?.isBone ? bones[n].parent.name : null;
   const order = []; bones.Hips.traverse(o => { if (o.isBone) order.push(o.name); });
   const hipRest = rest.Hips.p, a = Q(), b = Q(), d = V();
+
+  // ---- clips -> `moved` (each bone's turn from rest) and `hipMove` ----
+  const R = Object.fromEntries(Object.entries(P.clips).map(([k, c]) => [k, clipReader(c)]));
+  const moved = {}, hipMove = V(), atWorld = {}; for (const n in rest) { moved[n] = Q(); atWorld[n] = Q(); }
+  const last = V(1e9), step = V(), hp = V(), hp2 = V();
+  let clock = Math.random() * R.Idle.duration, gait = Math.random(), speed = 0;
+  const out = { params: {} };                                                                // pose() leaves its settings in out.params
+  const animate = dt => {
+    clock += dt;
+    step.copy(root.position).sub(last).setY(0); last.copy(root.position);
+    const dist = step.length() / unit, walked = dt > 0 && dist < 1;                         // a bigger jump = he pops up somewhere else
+    speed += ((walked ? dist / dt : 0) - speed) * (1 - Math.exp(-dt * 14));
+    const { hit, death } = out.params, run = smoothstep(speed, 1.8, 3.2), go = death === undefined ? smoothstep(speed, 0.05, 0.7) : 0;
+    if (walked) gait = (gait + dist / (lerp(P.stride.walk, P.stride.run, run) * SCALE)) % 1;
+    const layers = [[R.Idle, clock % R.Idle.duration, 1]];                                   // each one is blended over those before it
+    if (go > 0) { if (run < 1) layers.push([R.Walk, gait * R.Walk.duration, go]); if (run > 0) layers.push([R.Run, gait * R.Run.duration, run < 1 ? go * run : go]); }
+    if (hit !== undefined) layers.push([R.Hit, hit * R.Hit.duration, smoothstep(hit, 0, 0.12) * (1 - smoothstep(hit, 0.75, 1))]);
+    if (death !== undefined) layers.push([R.Death, Math.min(death, R.Death.duration), smoothstep(death, 0, 0.12)]);
+    for (const n of order) {
+      a.copy(bones[n].quaternion); for (const [r, t, w] of layers) if (w > 0) { r.turn(n, t, b); if (w < 1) a.slerp(b, w); else a.copy(b); }
+      const p = parentOf[n]; if (p) atWorld[n].copy(atWorld[p]).multiply(a); else atWorld[n].copy(a);
+      moved[n].copy(atWorld[n]).multiply(b.copy(rest[n].q).invert());
+    }
+    hp.copy(hipRest); for (const [r, t, w] of layers) if (w > 0) hp.lerp(r.hips(t, hp2), w);
+    hipMove.copy(hp).sub(hipRest);
+  };
+  animate(0);
   const sync = () => {
     cap.visible = hat.parent !== hatHome;                                                    // only shows once the hat is shot off
-    bones.Hips.position.copy(hipRest); bones.Hips.position.y += (hips.position.y - HIPS_Y) * CROUCH;
+    bones.Hips.position.copy(hipRest).add(hipMove); bones.Hips.position.y += (hips.position.y - HIPS_Y) * CROUCH;
     const W = world;
     W.Hips.copy(hips.quaternion);
     W.Chest.copy(W.Hips).multiply(torso.quaternion); W.Spine.copy(W.Hips).slerp(W.Chest, 0.5);
@@ -186,6 +221,15 @@ export function buildOutlaw(id, unit) {
       W['UpLeg_' + S].copy(W.Hips).multiply(leg.quaternion); W['Leg_' + S].copy(W['UpLeg_' + S]).multiply(knee.quaternion);
       W['Foot_' + S].copy(W['Leg_' + S]).slerp(W.Hips, 0.65);                                 // soles stay close to flat
     });
+    for (const n of order) if (!ARM.test(n)) W[n].multiply(moved[n]);                        // joints on top of the clips
+    const aimW = smoothstep(out.params.aim || 0, 0, 0.5);
+    for (const { side, manual = 0 } of arms) {                                               // arms swing with the clip, or point where the joints say
+      const S = side > 0 ? 'L' : 'R', w = Math.max(manual, side < 0 || gun !== 'revolver' ? aimW : 0);
+      for (const n of ['Shoulder_' + S, 'UpperArm_' + S, 'ForeArm_' + S, 'Hand_' + S]) {
+        const p = parentOf[n]; a.copy(W[p]).multiply(b.copy(moved[p]).invert()).multiply(moved[n]);
+        W[n].copy(n[0] === 'S' ? a : a.slerp(W[n], w));
+      }
+    }
     for (const n of order) {
       b.copy(W[n]).multiply(rest[n].q);
       const p = parentOf[n]; if (p) b.premultiply(a.copy(W[p]).multiply(rest[p].q).invert());
@@ -195,7 +239,10 @@ export function buildOutlaw(id, unit) {
   const update = model.updateMatrixWorld;
   model.updateMatrixWorld = function (force) { sync(); update.call(this, force); };          // runs once per draw, after all posing is done
 
-  return { def: { name: id, hunch: 0 }, posse: id, root, body, hips, torso, neck, head, hat, legs, arms, muzzles, mats, hitbox,
+  // things worn on the chest (the iron shield): placed in the same metres as `torso`, but moving with the chest bone
+  const chest = onBone('Chest', V(0, HIPS_Y / SCALE, 0)); chest.scale.setScalar(1 / SCALE);
+
+  return Object.assign(out, { def: { name: id, hunch: 0 }, posse: id, animate, chest, root, body, hips, torso, neck, head, hat, legs, arms, muzzles, mats, hitbox,
            headY: rest.Neck.p.y * SCALE + 0.03, twoHanded: gun === 'rifle' || gun === 'shotgun', dual: gun === 'dual',
-           dispose: () => skeleton.dispose() };
+           dispose: () => skeleton.dispose() });
 }

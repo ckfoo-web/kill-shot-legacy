@@ -4,8 +4,10 @@
 //  model : .glb path (relative to index.html). Drop your file there; until it exists the boss
 //          uses a built-in stand-in made from the outlaw rig (same hit zones, same moves).
 //          Embedded clips are bound by name (case-insensitive, first match wins):
-//            Idle | Move/Dash/Run/Walk | Aim/Telegraph | Fire/Shoot | Stagger/Hit | Death/Die
+//            Idle | Move/Dash/Run/Walk | Aim/Telegraph | Fire/Shoot | Barrage (long bursts) | Stagger/Hit | Death/Die
+//          A bone named Muzzle / CannonMuzzle is where his shots leave the gun.
 //          Anything missing falls back to procedural motion (recoil kick, hit flash, death topple).
+//  gunHand : bone of the hand that holds the gun (default: the right hand)
 //  yaw   : extra turn (radians) if your model doesn't face +Z
 //  scale : size vs a normal outlaw (1 = 1.85 m tall)
 //  hp    : base health (grows by BOSS.hpGrowth for every boss already beaten this run)
@@ -38,7 +40,7 @@ export const BOSS_ORDER = ['vance', 'kane', 'elcanon', 'jack'];
 export const BOSS_DATA = {
   vance: {
     name: 'Black-Hat Vance', title: '"BLACK-HAT" VANCE', subtitle: 'Quick-draw rival',
-    model: 'models/boss_vance_v2.glb', yaw: 0, scale: 1.5, hp: 42, points: 15000,   // v2 model; 1.0 = outlaw size, bosses stand clearly taller
+    model: 'models/boss_vance_v3.glb', yaw: 0, scale: 1.5, hp: 42, points: 15000, gunHand: 'Hand_L',   // his gun is his left arm; 1.0 = outlaw size, bosses stand clearly taller
     look: { base: 0, hat: 0x141012, band: 0x8a1a14, coat: 0x1e1a18, coatLen: 0.95, openCoat: true, shirt: 0x302628,
       mantle: null, scarf: 0x8a1a14, gloves: 0x141012, gun: 'revolver' },
     dash: 0.45,                 // seconds per dash between cover nodes
@@ -51,7 +53,7 @@ export const BOSS_DATA = {
   },
   kane: {
     name: 'Sheriff Iron-Jaw Kane', title: 'SHERIFF "IRON-JAW" KANE', subtitle: 'Armored town marshal',
-    model: 'models/boss_kane_v2.glb', yaw: 0, scale: 1.56, hp: 48, points: 18000,   // v2 model
+    model: 'models/boss_kane_v3.glb', yaw: 0, scale: 1.56, hp: 48, points: 18000,
     look: { base: 1, coat: 0x3a3a3e, vest: 0x2a2a2e, hat: 0x8a7a5a, gun: 'rifle', width: 1.12 },
     armor: { hits: 1, pistolDamage: 0 },   // one shotgun blast / grenade on the chest shatters the plate
     walk: 1.2, rest: [0.6, 1.0],
@@ -60,7 +62,7 @@ export const BOSS_DATA = {
   },
   elcanon: {
     name: 'El Canon', title: '"EL CAÑÓN"', subtitle: 'Cannon juggernaut',
-    model: 'models/boss_el_canon_v2.glb', yaw: 0, scale: 1.72, hp: 56, points: 20000,   // v2 model (height includes the cannon on his back)
+    model: 'models/boss_el_canon_v3.glb', yaw: 0, scale: 1.72, hp: 56, points: 20000,   // (height includes the cannon on his back)
     look: { base: 3, width: 1.35, hunch: 0.08, shirt: 0x4a3a2a, pants: 0x3a2e24, poncho: 0x7a2a1c, ponchoStripe: 0xd8a860,
       ponchoDark: 0x3a1410, backpack: null, pickaxe: false, lantern: false, goggles: false, beard: 0x2a1a10, longBeard: false,
       moustache: 0x2a1a10, hair: 0x2a1a10, gun: 'shotgun' },
@@ -72,7 +74,7 @@ export const BOSS_DATA = {
   },
   jack: {
     name: 'Rattlesnake Jack', title: '"RATTLESNAKE" JACK', subtitle: 'Rooftop sniper',
-    model: 'models/boss_rattlesnake_jack_v2.glb', yaw: 0, scale: 1.46, hp: 44, points: 17000,   // v2 model
+    model: 'models/boss_rattlesnake_jack_v3.glb', yaw: 0, scale: 1.46, hp: 44, points: 17000,
     look: { base: 4, coat: 0x4a5230, coatTrim: 0xc8a040, band: 0xc8a040, hat: 0x3a3424, tie: 0x2e4a1a, gun: 'rifle' },
     relocate: 0.7,              // smoke bomb between stages (the only time he disappears)
     stages: [                   // one per quarter of his health; telegraph = laser time before the lethal shot

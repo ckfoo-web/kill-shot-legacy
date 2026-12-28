@@ -21,6 +21,7 @@ import { BOSS, BOSS_DATA, BOSS_ORDER } from './bossData.js';
 import { Dynamite, crisisTex, glowTex, sprite, HealthDrop } from './enemies.js';
 import { HEALTH_DROP, PLAYER } from './config.js';
 import { sfx, audio } from './audio.js';
+import { strideOf } from './motion.js';
 import { DEADEYE } from './deadeye.js';
 /** Actions he must never do out of the player's sight (attacking or standing about): hidden = he moves into view. */
 const ATTACKS = new Set(['volley', 'telegraph', 'burst', 'once', 'wait', 'taunt']);
@@ -50,7 +51,7 @@ export function loadBossModel(path) {
   return modelPromises.get(path);
 }
 // clip name patterns -> logical actions (first match wins)
-const CLIP_MATCH = { idle: /idle|stand/i, move: /dash|run|move|walk/i, aim: /aim|telegraph/i, fire: /fire|shoot|attack/i,
+const CLIP_MATCH = { idle: /idle|stand/i, move: /dash|run|move|walk/i, aim: /aim|telegraph/i, fire: /fire|shoot|attack/i, barrage: /barrage|burst/i,
   stagger: /stagger|hit|react|flinch|hurt/i, death: /death|die|dying/i };
 
 // ---------------------------------------------------------------------
@@ -163,7 +164,9 @@ function glbRig(ctx, data, gltf) {
   model.traverse(o => {
     if (!o.isMesh) return;
     o.castShadow = true; o.raycast = () => {};             // hits go to the zone boxes only
-    o.material = Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone();
+    if (o.isSkinnedMesh) o.frustumCulled = false;          // its bounds are those of the rest pose: never drop him while he lunges or falls
+    const own = m => m.isMeshPhysicalMaterial ? new THREE.MeshStandardMaterial().copy(m) : m.clone();     // plain material: cheaper, same look
+    o.material = Array.isArray(o.material) ? o.material.map(own) : own(o.material);
     for (const m of [o.material].flat()) if (m.emissive) mats.push(m);
   });
   const bones = {}; model.traverse(o => {
@@ -178,6 +181,8 @@ function glbRig(ctx, data, gltf) {
     if (!bones.hips && /^hips?$|pelvis/i.test(n)) bones.hips = o;
     if (!bones.neck && /neck/i.test(n)) bones.neck = o;
   });
+  if (data.gunHand) bones.hand = model.getObjectByName(data.gunHand) || bones.hand;
+  bones.muzzle = model.getObjectByName('Muzzle') || model.getObjectByName('CannonMuzzle');
   root.updateMatrixWorld(true);
   const restY = o => root.worldToLocal(o.getWorldPosition(new THREE.Vector3())).y;
   const hipsY = bones.hips ? restY(bones.hips) : 0.86, neckY = bones.neck ? restY(bones.neck) : 1.54, headY = bones.head ? restY(bones.head) : 1.6;
@@ -194,26 +199,40 @@ function glbRig(ctx, data, gltf) {
     const clip = gltf.animations.find(a => re.test(a.name));
     if (clip) { const a = mixer.clipAction(clip); if (key === 'death' || key === 'fire' || key === 'stagger') { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } actions[key] = a; }
   }
+  gltf.stride ??= strideOf(gltf.scene, actions.move?.getClip());                             // metres per walk loop, in the file's own size
+  const stride = gltf.stride * k * data.scale * ctx.unit, last = new THREE.Vector3(1e9, 0, 0);
   const glintObj = new THREE.Object3D(); glintObj.position.set(0, 1.0, 0.2); body.add(glintObj);
   const tmp = new THREE.Vector3();
   const rig = { kind: 'glb', root, body, hitbox, zones, mats, mixer, actions, model, current: null, props: { glint: glintObj } };
   rig.muzzle = () => {
+    if (bones.muzzle) return bones.muzzle.getWorldPosition(new THREE.Vector3());
     if (bones.hand) return bones.hand.getWorldPosition(new THREE.Vector3()).addScaledVector(new THREE.Vector3(Math.sin(root.rotation.y), 0, Math.cos(root.rotation.y)), 0.25 * ctx.unit * data.scale);
     return root.localToWorld(new THREE.Vector3(-0.3, 1.25, 0.5));
   };
-  rig.play = (key, fade = 0.15) => {
-    const a = actions[key] || (key !== 'idle' && actions.idle); if (!a || a === rig.current) return;
+  rig.play = (key, fade = 0.15, again = false) => {
+    const a = actions[key] || (key !== 'idle' && actions.idle); if (!a || (a === rig.current && !again)) return;
+    if (a === rig.current) { a.reset().play(); return; }
     if (rig.current) rig.current.fadeOut(fade);
     a.reset().fadeIn(fade).play(); rig.current = a;
   };
   rig.animate = (P) => {              // procedural layer on top of (or instead of) the clips
-    rig.play(P.mode === 'telegraph' ? 'aim' : P.mode);
-    model.position.z = -ctr.z * k - (P.recoil || 0) * 0.1;                                   // recoil kick
-    pivot.rotation.x = (P.mode === 'stagger' ? -0.25 * (P.k ?? 1) : 0) - (P.recoil || 0) * 0.05;
+    const mode = P.mode === 'telegraph' ? 'aim' : P.mode;
+    if (mode === 'aim' && rig.shotT > 0) rig.play('fire', 0.05); else rig.play(mode);         // a single shot plays through before he aims again
+    if (mode === 'stagger' && actions.stagger) actions.stagger.timeScale = clamp(actions.stagger.getClip().duration / (P.dur || 0.8), 0.4, 1.5);
+    const kick = rig.current === actions.fire || rig.current === actions.barrage ? 0 : P.recoil || 0;    // those clips have their own kick
+    model.position.z = -ctr.z * k - kick * 0.1;                                              // recoil kick
+    pivot.rotation.x = (P.mode === 'stagger' && !actions.stagger ? -0.25 * (P.k ?? 1) : 0) - kick * 0.05;
     if (!actions.move && P.mode === 'move') body.position.y = Math.abs(Math.sin(P.walk || 0)) * 0.05;   // bob if no run clip
     else body.position.y = 0;
   };
+  /** One shot: the Fire clip from its start. */
+  rig.shot = () => { if (actions.fire) { rig.shotT = actions.fire.getClip().duration * 0.85; rig.play('fire', 0.05, true); } };
   rig.update = (dt) => {
+    rig.shotT = Math.max(0, (rig.shotT || 0) - dt);
+    if (actions.move && stride > 0) {                    // steps match the ground he covers, so his boots don't skate
+      const d = Math.hypot(root.position.x - last.x, root.position.z - last.z); last.copy(root.position);
+      if (dt > 0 && d < 2 * ctx.unit) actions.move.timeScale = clamp(d / dt / stride * actions.move.getClip().duration, 0.5, 2.6);
+    }
     mixer.update(dt);
     if (bones.head) { root.worldToLocal(bones.head.getWorldPosition(tmp)); zones.head.position.copy(tmp); zones.head.position.y += headUp; }   // the head bone sits at the jaw: centre the box on the skull
     if (bones.hand) { root.worldToLocal(bones.hand.getWorldPosition(tmp)); zones.gunHand.position.copy(tmp); }
@@ -579,7 +598,7 @@ export class BossController {
   // ---- animation: one call per frame from the current action ----
   animate(mode, extra = {}) {
     this.mode = mode;
-    const aim = { idle: 0.45, aim: 1, fire: 1, move: 0.15, stagger: 0.3, telegraph: 1 }[mode] ?? 0.5;
+    const aim = { idle: 0.45, aim: 1, fire: 1, move: 0.15, stagger: 0.3, telegraph: 1, barrage: 1 }[mode] ?? 0.5;
     this.rig.animate({ mode, aim, pitch: this.pitch(), recoil: this.recoil, walk: this.walk, walkAmt: mode === 'move' ? 1 : 0, t: this.t, ...extra });
     if (mode === 'stagger' && this.rig.kind === 'standin') this.rig.cow.torso.rotation.x -= 0.4 * (1 - (extra.k ?? 1));
   }
@@ -664,6 +683,7 @@ export class BossController {
   /** Sustained fire: fn(k) every `rate` seconds for `dur`. */
   burst(dur, rate, fn, mode = 'fire') {
     let next = 0;
+    if (mode === 'fire' && this.rig.actions?.barrage) mode = 'barrage';                      // long bursts have their own clip
     return { name: 'burst', tick: (dt, a) => {
       this.animate(mode);
       while (a.t >= next && next < dur) { fn(next / dur); next += rate; }
@@ -671,8 +691,8 @@ export class BossController {
     } };
   }
   stagger(dur = 0.8, label) {
-    return { name: 'stagger', start: () => { if (label) this.ctx.callout?.(label); sfx.thud(); },
-      tick: (dt, a) => { const k = Math.min(1, a.t / dur); this.animate('stagger', { k }); this.c.root.rotation.y = this.toCamYaw() + Math.sin(a.t * 30) * 0.08 * (1 - k); if (k >= 1) a.done = true; } };
+    return { name: 'stagger', start: () => { if (label) this.ctx.callout?.(label); sfx.thud(); if (this.mode === 'stagger') this.rig.play?.('stagger', 0.1, true); },
+      tick: (dt, a) => { const k = Math.min(1, a.t / dur); this.animate('stagger', { k, dur }); this.c.root.rotation.y = this.toCamYaw() + Math.sin(a.t * 30) * 0.08 * (1 - k); if (k >= 1) a.done = true; } };
   }
   /** Do something once, then finish. */
   once(fn, hold = 0.35, mode = 'fire') { let done = false; return { name: 'once', tick: (dt, a) => { this.animate(mode); if (!done) { done = true; fn(); } if (a.t >= hold) a.done = true; } }; }
@@ -695,6 +715,7 @@ export class BossController {
     kind ??= guaranteed ? 'crisis' : 'standard';
     if (!quiet || Math.random() < 0.35) fx.muzzleFlash(from, guaranteed ? 0xff8060 : 0xffe08a);
     sfx.enemyShot(guaranteed ? 0.55 : quiet ? 0.22 : 0.4, 0.6); this.recoil = 1;
+    if (!quiet) this.rig.shot?.();
     const broken = enc.coverBroken;
     if (p.inCover && !broken) {                               // ducked behind an intact crate
       const pt = at || enc.coverPoint();
@@ -1021,7 +1042,7 @@ class CanonBoss extends BossController {
     const D = this.data.cannonball, u = this.ctx.unit, from = this.muzzle('cannon');
     const to = this.ctx.fx.playerHitPoint().addScaledVector(UP, -0.2 * u);
     this.mgr.addProjectile(new Ordnance(this.ctx, this.mgr, 'cannonball', from, to, { time: D.time, arc: 1.6, bonus: D.bonus, boss: this, hitR: 0.55 }));
-    sfx.boom(); this.recoil = 1; this.ctx.puff(from, 0xffc070, 1.4, 0.15); this.ctx.puff(from, 0x6a625a, 1.8, 0.8);
+    sfx.boom(); this.recoil = 1; this.rig.shot?.(); this.ctx.puff(from, 0xffc070, 1.4, 0.15); this.ctx.puff(from, 0x6a625a, 1.8, 0.8);
     this.ctx.triggerCameraShake?.(0.25, 0.2);
   }
   rollTNT() {

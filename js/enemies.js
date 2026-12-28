@@ -87,7 +87,7 @@ export class Enemy {
       const r = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 4), rim); r.position.set(x, y, 0.03); g.add(r);
     }
     g.traverse(o => { if (o.isMesh) { o.userData.shield = true; o.castShadow = true; } });
-    this.c.torso.add(g); this.shield = g;
+    (this.c.chest || this.c.torso).add(g); this.shield = g;
   }
 
   // ---- state helpers ----
@@ -208,7 +208,7 @@ export class Enemy {
     const o = this.c.root;
     this.deathPos = o.position.clone();   // fall from wherever he is (mid-entrance, crouched, ...)
     this.deathYaw = o.rotation.y;
-    this.death = headshot ? 0 : Math.floor(Math.random() * 3);    this.flash = 0.12; this.c.mats.forEach(m => m.emissive.setHex(0xff3020));
+    this.death = headshot || Math.random() < 0.5 ? 0 : 1 + Math.floor(Math.random() * 2);    this.flash = 0.12; this.c.mats.forEach(m => m.emissive.setHex(0xff3020));
     this.ctx.puff(point, 0xff4020, 0.6); sfx.bang(0.15, 0.5);
     const hat = this.c.hat; this.ctx.scene.attach(hat);
     const away = new THREE.Vector3().subVectors(o.position, this.ctx.camera.position).setY(0).normalize();
@@ -223,6 +223,7 @@ export class Enemy {
   update(dt) {
     this.t += dt;
     const c = this.c, o = c.root, P = this.ctx.pose, u = this.ctx.unit;
+    c.animate?.(dt); for (const a of c.arms) a.manual = 0;                       // manual: how far an arm follows the joints below instead of the clip
     if (this.flash > 0) { this.flash -= dt; if (this.flash <= 0 && this.state !== ES.CRITICAL) c.mats.forEach(m => m.emissive.setHex(this.baseEmissive)); }
     this.recoil = Math.max(0, this.recoil - dt * 4);
     if (this.glint) { this.glint.material.opacity = 0.6 + 0.4 * Math.sin(this.t * 6); }
@@ -266,7 +267,7 @@ export class Enemy {
         this.crisis.scale.setScalar(lerp(1.5, 0.75, easeOut(Math.min(1, k * 1.6))));
         this.crisis.material.rotation = k * 1.5;
         c.mats.forEach(m => m.emissive.setRGB(0.45 * pulse, 0.02, 0));
-        if (this.type === 'grenadier') c.arms[0].sh.rotation.x = lerp(c.arms[0].sh.rotation.x, -2.8, k); // wind-up
+        if (this.type === 'grenadier') { c.arms[0].sh.rotation.x = lerp(c.arms[0].sh.rotation.x, -2.8, k); c.arms[0].manual = Math.min(1, k * 2); } // wind-up
         if (k >= 1) {
           this.endTelegraphFx(); this.setState(ES.FIRING);
           if (this.arch.throws) sfx.fuse(); else this.shootAtPlayer(true); // the Crisis Shot
@@ -277,7 +278,7 @@ export class Enemy {
         if (this.arch.throws) {
           const k = Math.min(1, this.t / 0.3);
           P(c, { aim: 1, pitch: this.pitch, t: this.t });
-          c.arms[0].sh.rotation.x = lerp(-2.8, -0.6, easeOut(k));
+          c.arms[0].sh.rotation.x = lerp(-2.8, -0.6, easeOut(k)); c.arms[0].manual = 1 - ease(clamp((this.t - 0.2) / 0.3, 0, 1));
           if (!this.thrown && this.t >= 0.15) { this.thrown = true; this.throwDynamite(); }
         } else aimPose();
         if (this.t >= 0.5) { this.thrown = false; this.setState(ES.RECOVERING); this.sub = this.onBalcony ? 'hold' : 'retreat'; if (this.onBalcony) this.hideDur = randFloat(...ENEMY.recoverHide); }
@@ -304,8 +305,8 @@ export class Enemy {
       }
       case ES.STAGGERED: {
         const k = Math.min(1, this.t / ENEMY.stagger);
-        P(c, { aim: lerp(0.3, 1, k), pitch: this.pitch, recoil: 1 - k, t: this.t });
-        c.torso.rotation.x -= 0.35 * (1 - k);
+        P(c, { aim: lerp(0.3, 1, k), pitch: this.pitch, recoil: 1 - k, hit: k, t: this.t });
+        if (!c.animate) c.torso.rotation.x -= 0.35 * (1 - k);
         o.rotation.y = this.toCamYaw + Math.sin(this.t * 30) * 0.08 * (1 - k);
         if (k >= 1) { o.rotation.y = this.toCamYaw; this.startAiming(0.6); }
         break;
@@ -317,6 +318,11 @@ export class Enemy {
   updateDeath() {
     const c = this.c, o = c.root, t = this.t, P = this.ctx.pose, u = this.ctx.unit;
     const jerk = Math.max(0, 1 - t / 0.15);
+    if (this.death === 0 && c.animate) {   // the Death clip: staggers, falls on his back and lies still
+      P(c, { aim: 0, death: t }); o.position.copy(this.deathPos);
+      if (t > 2) o.position.y -= (t - 2) * 0.6 * u;
+      return t <= 2.8;
+    }
     if (this.death === 0) {          // blown backwards, arms fly up
       const k = easeOut(clamp(t / 0.55, 0, 1));
       o.rotation.x = -k * Math.PI / 2 * 0.97;
@@ -328,13 +334,13 @@ export class Enemy {
       const k1 = easeOut(clamp(t / 0.35, 0, 1)), k2 = ease(clamp((t - 0.3) / 0.4, 0, 1));
       P(c, { crouch: k1, aim: 1 - k1, t: 0 });
       c.torso.rotation.x += k1 * 0.4;
-      c.arms.forEach(a => { a.sh.rotation.x = lerp(a.sh.rotation.x, 0.2, k1); });
+      c.arms.forEach(a => { a.sh.rotation.x = lerp(a.sh.rotation.x, 0.2, k1); a.manual = k1; });
       o.rotation.x = k2 * 1.35; o.position.copy(this.deathPos);
     } else {                          // spins round and drops sideways
       const k1 = easeOut(clamp(t / 0.45, 0, 1)), k2 = ease(clamp((t - 0.25) / 0.45, 0, 1));
       o.rotation.y = this.deathYaw + k1 * Math.PI * 1.3; o.rotation.z = k2 * Math.PI / 2 * 0.97;
       P(c, { aim: 1 - k1, crouch: k2 * 0.3, t: 0 });
-      c.arms.forEach(a => { a.sh.rotation.z = a.side * 1.2 * k1; });
+      c.arms.forEach(a => { a.sh.rotation.z = a.side * 1.2 * k1; a.manual = k1; });
       o.position.copy(this.deathPos);
     }
     if (t > 1.3) o.position.y -= (t - 1.3) * 0.6 * u;   // sink into the dust

@@ -751,14 +751,15 @@ function buildCowboy(def) {
 // ---- Procedural posing ----
 // p: { aim 0..1, pitch, crouch 0..1, walk (phase), walkAmt 0..1, recoil 0..1, breathe t }
 function pose(c, p) {
-  const crouch = p.crouch || 0, walkAmt = p.walkAmt || 0, ph = p.walk || 0, aim = p.aim || 0, rec = p.recoil || 0;
+  const clips = !!c.animate; c.params = p;                      // rigged outlaws walk and breathe with their clips (js/posse.js)
+  const crouch = p.crouch || 0, walkAmt = clips ? 0 : p.walkAmt || 0, ph = p.walk || 0, aim = p.aim || 0, rec = p.recoil || 0;
   c.hips.position.y = 0.95 - crouch * 0.44 - Math.abs(Math.sin(ph)) * 0.03 * walkAmt;
   c.legs.forEach(({ leg, knee }, i) => {
     const sw = Math.sin(ph + i * Math.PI) * 0.6 * walkAmt;
     leg.rotation.x = -crouch * 1.1 + sw;
     knee.rotation.x = crouch * 2.0 + Math.max(0, Math.sin(ph + i * Math.PI + 1.2)) * 0.9 * walkAmt;
   });
-  const breathe = Math.sin((p.t || 0) * 2.2) * 0.02;
+  const breathe = clips ? 0 : Math.sin((p.t || 0) * 2.2) * 0.02;
   c.torso.rotation.x = crouch * 0.35 + (c.def.hunch || 0) + breathe - rec * 0.08;
   c.neck.rotation.x = -(c.def.hunch || 0) * 0.8 - (p.pitch || 0) * 0.5 * aim;
   const aimX = -Math.PI / 2 - (p.pitch || 0) - rec * 0.6;
