@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { ENEMY, ARCHETYPES, WEAPON_DROP, DROP, HEALTH_DROP, PLAYER } from './config.js';
 import { sfx } from './audio.js';
+import { shieldModel } from './posse.js';
 
 const { lerp, clamp, randFloat } = THREE.MathUtils;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -77,17 +78,30 @@ export class Enemy {
   get alive() { return this.state !== ES.DEAD; }
   get threatening() { return this.state === ES.CRITICAL; }
 
-  buildShield() { // riveted iron plate held across the chest: head and legs stay exposed
-    const g = new THREE.Group(); g.position.set(0, 0.2, 0.32);
-    const iron = new THREE.MeshStandardMaterial({ color: 0x5a5a62, roughness: 0.45, metalness: 0.7, flatShading: true });
-    const rim = new THREE.MeshStandardMaterial({ color: 0x3a3a40, roughness: 0.5, metalness: 0.6, flatShading: true });
+  /** Simple riveted plate, only used when models/posse/shield.glb did not load. */
+  plainShield() {
+    const g = new THREE.Group();
+    const iron = new THREE.MeshStandardMaterial({ color: 0x8b8f98, roughness: 0.55, metalness: 0.3, flatShading: true });
+    const rim = new THREE.MeshStandardMaterial({ color: 0x4a4a52, roughness: 0.5, metalness: 0.4, flatShading: true });
     const plate = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.74, 0.05), iron); g.add(plate);
     const slot = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 0.06), new THREE.MeshBasicMaterial({ color: 0x111111 })); slot.position.set(0, 0.24, 0.002); g.add(slot);
     for (const [x, y] of [[-0.26, 0.32], [0.26, 0.32], [-0.26, -0.32], [0.26, -0.32], [0, -0.32]]) {
       const r = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 4), rim); r.position.set(x, y, 0.03); g.add(r);
     }
+    // behind it: an iron grip for the fist and a leather strap round the forearm
+    const leather = new THREE.MeshStandardMaterial({ color: 0x5a3518, roughness: 0.9, flatShading: true });
+    const part = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
+    part(new THREE.CylinderGeometry(0.016, 0.016, 0.2, 8), leather, 0.06, 0, -0.095);
+    for (const y of [-0.1, 0.1]) part(new THREE.BoxGeometry(0.03, 0.025, 0.09), rim, 0.06, y, -0.06);
+    for (const y of [-0.075, 0.075]) part(new THREE.BoxGeometry(0.05, 0.02, 0.13), leather, 0.23, y, -0.085);
+    part(new THREE.BoxGeometry(0.05, 0.17, 0.018), leather, 0.23, 0, -0.15);
+    return g;
+  }
+  buildShield() { // carried on the left arm, in front of the chest: head and legs stay exposed
+    const g = shieldModel() || this.plainShield();
     g.traverse(o => { if (o.isMesh) { o.userData.shield = true; o.castShadow = true; } });
-    (this.c.chest || this.c.torso).add(g); this.shield = g;
+    if (this.c.takeShield) this.c.takeShield(g); else { g.position.set(0, 0.2, 0.32); this.c.torso.add(g); }      // built-in fallback figure: on the chest
+    this.shield = g;
   }
 
   // ---- state helpers ----
@@ -173,6 +187,7 @@ export class Enemy {
     if (shieldHit) {
       this.shieldHp -= info.weapon.breaksShield ? 99 : dmg;
       sfx.clang(); this.ctx.puff(info.point, 0xfff0c0, 0.35, 0.12);
+      if (this.c.guard) this.c.guard.kick = 1;                                   // the plate is knocked back against his arm
       if (this.shieldHp <= 0) this.breakShield();
       this.flinch(wasTelegraphing);
       this.ctx.bus.emit('enemyHit', { enemy: this, killed: false, shield: true, point: info.point });
@@ -194,16 +209,17 @@ export class Enemy {
     this.flash = 0.1; this.c.mats.forEach(m => m.emissive.setHex(0xff3020));    if (wasTelegraphing) { this.endTelegraphFx(); this.setState(ES.STAGGERED); this.ctx.callout?.('INTERRUPTED!'); }
     else this.recoil = 1;
   }
-  breakShield() {
+  /** The shield flies off his arm: shot to pieces, or let go when he dies behind it. */
+  breakShield(dying = false) {
     const s = this.shield; if (!s) return;
-    this.ctx.scene.attach(s); this.shield = null; this.shieldHp = 0;
+    this.ctx.scene.attach(s); this.shield = null; this.shieldHp = 0; this.c.dropShield?.();
     const away = new THREE.Vector3().subVectors(this.c.root.position, this.ctx.camera.position).setY(0).normalize();
-    this.ctx.debris.push({ hat: s, v: away.multiplyScalar(-1.5 * this.ctx.unit).add(new THREE.Vector3(0, 3 * this.ctx.unit, 0)),
+    this.ctx.debris.push({ hat: s, v: away.multiplyScalar((dying ? -0.6 : -1.5) * this.ctx.unit).add(new THREE.Vector3(0, (dying ? 1.2 : 3) * this.ctx.unit, 0)),
       spin: new THREE.Vector3(randFloat(-6, 6), randFloat(-3, 3), randFloat(-6, 6)), floor: this.spot.y, t: 0 });
-    this.ctx.callout?.('ARMOR BROKEN!');
+    if (!dying) this.ctx.callout?.('ARMOR BROKEN!');
   }
   die(point, headshot) {
-    this.endTelegraphFx();
+    this.endTelegraphFx(); this.breakShield(true);
     this.setState(ES.DEAD); this.ring.visible = false; if (this.glint) this.glint.visible = false;
     const o = this.c.root;
     this.deathPos = o.position.clone();   // fall from wherever he is (mid-entrance, crouched, ...)

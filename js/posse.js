@@ -30,16 +30,23 @@ const HIPS_Y = 0.95;            // standing hip height used by pose() in index.h
 const CROUCH = 0.8;             // these legs are a little shorter, so a crouch lowers the hips a little less
 
 const Q = () => new THREE.Quaternion(), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const DOWN = V(0, -1, 0), IDENT = Q(), { smoothstep, lerp } = THREE.MathUtils;
+const DOWN = V(0, -1, 0), SIDE = V(1, 0, 0), IDENT = Q(), { smoothstep, lerp } = THREE.MathUtils;
 const protos = new Map();
+let shieldProto = null;
 
 /** Load every model. One that fails to load is skipped (its outlaws fall back to the old built-in figure). */
 export function loadPosse() {
   const loader = new GLTFLoader();
-  return Promise.all(Object.keys(POSSE).map(id => loader.loadAsync(`models/posse/${id}.glb`)
+  const plate = loader.loadAsync('models/posse/shield.glb').then(g => {                     // the armoured shield (made by _asset/blender_shield/build_shield.py)
+    g.scene.traverse(o => { if (o.isMesh) o.material = new THREE.MeshStandardMaterial({ name: o.material.name, vertexColors: true, roughness: 0.6, metalness: 0.15 }); });
+    shieldProto = g.scene;
+  }).catch(e => console.warn('[posse] shield not loaded, using the plain iron plate', e));
+  return Promise.all([plate, ...Object.keys(POSSE).map(id => loader.loadAsync(`models/posse/${id}.glb`)
     .then(g => protos.set(id, prepare(g)))
-    .catch(e => console.warn(`[posse] ${id} not loaded, using the built-in outlaw`, e))));
+    .catch(e => console.warn(`[posse] ${id} not loaded, using the built-in outlaw`, e)))]);
 }
+/** A new copy of the shield model (middle of the plate at 0, front toward +Z, grip and strap behind), or null if it did not load. */
+export const shieldModel = () => shieldProto?.clone() ?? null;
 export const posseReady = id => protos.has(id);
 
 /** Shared per-model data: rest pose, plain materials, the hat as a loose mesh. */
@@ -103,6 +110,16 @@ function longGun(hand, mats, double) {
   add(box(0.012, 0.03, 0.012), metal, 0, -0.14, 0.088);
   return muzzle(double ? -0.72 : -0.8, 0.067);
 }
+
+// ---------- iron shield carried on the left arm (metres of the model, before SCALE; +X = his left, +Z = forward) ----------
+const SHIELD = {
+  wrist: V(0.13, 0, -0.085),                                                 // his wrist, seen from the middle of the plate: the fist closes round the grip behind it
+  guard: { at: V(0.01, 1.05, 0.29), turn: [-0.07, 0.2, 0.07] },               // held up in front of the chest
+  carry: { at: V(0.13, 0.99, 0.22), turn: [0.08, 0.5, 0.16] },              // running: tucked in at his left side
+};
+const basis = (a, b, m = new THREE.Matrix4()) => { const x = a.clone().normalize(), y = b.clone().addScaledVector(x, -b.dot(x)).normalize(); return m.makeBasis(x, y, x.clone().cross(y)); };
+/** The turn that takes direction a0 (with side hint b0) to a1 (with side hint b1). */
+const turnTo = (a0, b0, a1, b1) => Q().setFromRotationMatrix(basis(a1, b1).multiply(basis(a0, b0).transpose()));
 
 // ---------- hit shapes, fixed to the bones in rest-pose metres: [bone, width, height, depth, x, y, z] ----------
 const HIT = [
@@ -200,6 +217,25 @@ export function buildOutlaw(id, unit) {
     }
     hp.copy(hipRest); for (const [r, t, w] of layers) if (w > 0) hp.lerp(r.hips(t, hp2), w);
     hipMove.copy(hp).sub(hipRest);
+    guard.move = go; guard.kick *= Math.exp(-dt * 8); guard.w += ((guard.on ? 1 : 0) - guard.w) * (1 - Math.exp(-dt * 9));
+  };
+  // ---- shield arm: w = how much the left arm carries the shield, kick = jolt from a bullet on the plate, move = 1 while running ----
+  const guard = { on: false, w: 0, kick: 0, move: 0 };
+  const L = { up: 'UpperArm_L', fore: 'ForeArm_L', hand: 'Hand_L' }, OUT = V(-1, 0, 0);
+  const upDir = rest[L.fore].p.clone().sub(rest[L.up].p), foreDir = rest[L.hand].p.clone().sub(rest[L.fore].p), upLen = upDir.length(), foreLen = foreDir.length();
+  const gripTurn = turnTo(foreDir, OUT, V(-1, 0, 0), V(0, 0, -1));                          // the hand lies across the back of the plate, thumb up, knuckles to the iron
+  const at = n => { const p = parentOf[n]; return p ? at(p).add(rest[n].p.clone().sub(rest[p].p).applyQuaternion(world[p])) : bones[n].position.clone(); };   // where a bone is now
+  const mixTurn = (g, c, k) => Q().setFromEuler(new THREE.Euler(...g.map((v, i) => lerp(v, c[i], k))));
+  const holdShield = () => {
+    const W = world, G = SHIELD.guard, C = SHIELD.carry, k = guard.kick, m = guard.move, cr = out.params.crouch || 0;
+    const mid = V().lerpVectors(G.at, C.at, m).add(V(0, 0.2 * cr, 0.03 * cr - 0.05 * k)).sub(rest.Chest.p).applyQuaternion(W.Chest).add(at('Chest'));
+    const turn = Q().slerp(W.Chest, 0.6).multiply(mixTurn(G.turn, C.turn, m)).multiply(mixTurn([0, 0, 0], [-0.25, 0.12, 0.08], k));
+    const wrist = SHIELD.wrist.clone().applyQuaternion(turn).add(mid), S = at(L.up), to = wrist.sub(S);
+    const len = Math.min(to.length(), (upLen + foreLen) * 0.995), dir = to.normalize(), along = (upLen * upLen - foreLen * foreLen + len * len) / (2 * len);
+    const pole = V(1, -0.12, -0.05).applyQuaternion(W.Chest); pole.addScaledVector(dir, -pole.dot(dir)).normalize();          // elbow well out to his left: it shows past the edge of the plate
+    const elbow = dir.clone().multiplyScalar(along).addScaledVector(pole, Math.sqrt(Math.max(0, upLen * upLen - along * along)));
+    const fore = dir.clone().multiplyScalar(len).sub(elbow), hinge = elbow.clone().cross(fore);
+    W[L.up].slerp(turnTo(upDir, OUT, elbow, hinge), guard.w); W[L.fore].slerp(turnTo(foreDir, OUT, fore, hinge), guard.w); W[L.hand].slerp(turn.multiply(gripTurn), guard.w);
   };
   animate(0);
   const sync = () => {
@@ -216,12 +252,15 @@ export function buildOutlaw(id, unit) {
       a.copy(W.Chest).multiply(sh.quaternion); b.copy(IDENT).slerp(align['UpperArm_' + S], raise); W['UpperArm_' + S].copy(a).multiply(b);
       a.multiply(el.quaternion); b.copy(IDENT).slerp(align['ForeArm_' + S], raise); W['ForeArm_' + S].copy(a).multiply(b); W['Hand_' + S].copy(W['ForeArm_' + S]);
     }
+    const brace = guard.w > 0.01 && out.params.death === undefined ? guard.w * (1 - guard.move) * (1 - (out.params.crouch || 0)) : 0;   // behind the shield: left foot forward, knees bent
     legs.forEach(({ leg, knee }, i) => {
       const S = i ? 'R' : 'L';
-      W['UpLeg_' + S].copy(W.Hips).multiply(leg.quaternion); W['Leg_' + S].copy(W['UpLeg_' + S]).multiply(knee.quaternion);
+      W['UpLeg_' + S].copy(W.Hips).multiply(leg.quaternion); if (brace) W['UpLeg_' + S].multiply(b.setFromAxisAngle(SIDE, brace * (i ? 0.1 : -0.34)));
+      W['Leg_' + S].copy(W['UpLeg_' + S]).multiply(knee.quaternion); if (brace) W['Leg_' + S].multiply(b.setFromAxisAngle(SIDE, brace * (i ? 0.34 : 0.3)));
       W['Foot_' + S].copy(W['Leg_' + S]).slerp(W.Hips, 0.65);                                 // soles stay close to flat
     });
     for (const n of order) if (!ARM.test(n)) W[n].multiply(moved[n]);                        // joints on top of the clips
+    if (brace) bones.Hips.position.y -= Math.min(at('Foot_L').y - rest.Foot_L.p.y, at('Foot_R').y - rest.Foot_R.p.y) * brace;          // boots stay on the ground
     const aimW = smoothstep(out.params.aim || 0, 0, 0.5);
     for (const { side, manual = 0 } of arms) {                                               // arms swing with the clip, or point where the joints say
       const S = side > 0 ? 'L' : 'R', w = Math.max(manual, side < 0 || gun !== 'revolver' ? aimW : 0);
@@ -230,6 +269,7 @@ export function buildOutlaw(id, unit) {
         W[n].copy(n[0] === 'S' ? a : a.slerp(W[n], w));
       }
     }
+    if (guard.w > 0.01) holdShield();
     for (const n of order) {
       b.copy(W[n]).multiply(rest[n].q);
       const p = parentOf[n]; if (p) b.premultiply(a.copy(W[p]).multiply(rest[p].q).invert());
@@ -239,10 +279,16 @@ export function buildOutlaw(id, unit) {
   const update = model.updateMatrixWorld;
   model.updateMatrixWorld = function (force) { sync(); update.call(this, force); };          // runs once per draw, after all posing is done
 
-  // things worn on the chest (the iron shield): placed in the same metres as `torso`, but moving with the chest bone
-  const chest = onBone('Chest', V(0, HIPS_Y / SCALE, 0)); chest.scale.setScalar(1 / SCALE);
+  /** Put a shield (middle of the plate at 0, front toward +Z) in his left hand. A second revolver stays away until dropShield(). */
+  const second = muzzles[1];
+  out.takeShield = plate => {
+    const back = gripTurn.clone().invert(), hold = onBone(L.hand, SHIELD.wrist.clone().negate().applyQuaternion(back).add(rest[L.hand].p), back);
+    hold.scale.setScalar(1 / SCALE); hold.add(plate); guard.on = true; guard.w = 1;
+    arms[0].hand.visible = false; muzzles.length = 1; out.dual = false;
+  };
+  out.dropShield = () => { guard.on = false; if (second) { arms[0].hand.visible = true; muzzles[1] = second; out.dual = true; } };
 
-  return Object.assign(out, { def: { name: id, hunch: 0 }, posse: id, animate, chest, root, body, hips, torso, neck, head, hat, legs, arms, muzzles, mats, hitbox,
+  return Object.assign(out, { def: { name: id, hunch: 0 }, posse: id, animate, guard, root, body, hips, torso, neck, head, hat, legs, arms, muzzles, mats, hitbox,
            headY: rest.Neck.p.y * SCALE + 0.03, twoHanded: gun === 'rifle' || gun === 'shotgun', dual: gun === 'dual',
            dispose: () => skeleton.dispose() });
 }
