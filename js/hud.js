@@ -104,7 +104,7 @@ const CSS = `
 /* brushed-steel lettering: fine horizontal brush lines + a few diagonal scratches over a chrome gradient
    (bright top, dark horizon line through the middle, bright bottom), clipped to the text; then a dark
    rim and a stacked bevel shadow so it reads as a thick metal plate */
-#hud .banner .title { font:400 clamp(56px,9.8cqw,132px)/1 'Rye','Cinzel',Georgia,serif; letter-spacing:.04em;
+#hud .banner .title { font:400 clamp(56px,9.8cqw,132px)/1 'Bevan','Cinzel',Georgia,serif; letter-spacing:.04em;
   background:
     repeating-linear-gradient(0deg, rgba(255,255,255,0) 0 1px, rgba(255,255,255,.22) 1px 2px, rgba(0,0,0,.10) 2px 3px, rgba(255,255,255,0) 3px 4px),
     repeating-linear-gradient(112deg, rgba(255,255,255,0) 0 31px, rgba(255,255,255,.35) 31px 32px, rgba(255,255,255,0) 32px 67px, rgba(0,0,0,.18) 67px 68px, rgba(255,255,255,0) 68px 97px),
@@ -112,29 +112,31 @@ const CSS = `
   -webkit-background-clip:text; background-clip:text; color:transparent;
   -webkit-text-stroke:1px rgba(30,30,34,.85);
   filter:drop-shadow(0 1px 0 #f4f4f4) drop-shadow(0 2px 0 #4a4d52) drop-shadow(0 3px 0 #2e3034) drop-shadow(0 6px 8px rgba(0,0,0,.65)); }
-#hud .banner .title .fb { font-family:'Rye',Georgia,serif; font-size:.82em; }
+#hud .banner .title .fb { font-family:'Bevan',Georgia,serif; }
 #hud .banner hr { width:min(480px,72cqw); height:2px; margin:10px auto; border:0; background:linear-gradient(90deg,rgba(255,255,255,0),#fff 20%,#fff 80%,rgba(255,255,255,0)); }
 #hud .banner .sub { font:italic 500 clamp(14px,1.45cqw,19px)/1.45 Roboto,'Segoe UI',Arial,sans-serif; color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.7); }
-#hud .banner .title { margin-top:-.17em; } #hud .banner.nosub .title { margin-bottom:-.1em; }   /* the lettering has empty space above and below it */
+#hud .banner .title { padding-top:.25em; margin-top:-.25em; white-space:nowrap; }   /* room above the capitals, so accents (EL CAÑÓN) are not cut off */
+#hud .banner.long .title { font-size:clamp(44px,7.6cqw,104px); }   /* long titles stay on one line */
 #hud .banner.nosub hr, #hud .banner.nosub .sub { display:none; }
 #hud .banner > * { position:relative; }
-#hud .banner .sub .fb { font-family:'Rye',Georgia,serif; }
+#hud .banner .sub .fb { font-family:'Bevan',Georgia,serif; }
 /* boss warning: red strobe over the band, big red second line */
 #hud .banner.warn::before { content:''; position:absolute; inset:0; background:linear-gradient(90deg,rgba(190,10,0,0),rgba(190,10,0,.55) 20%,rgba(190,10,0,.55) 80%,rgba(190,10,0,0));
   animation:warnStrobe .3s steps(2,jump-none) infinite; }
-#hud .banner.warn .sub { font:400 clamp(26px,3.8cqw,50px)/1.1 'Rye',Georgia,serif; color:#ff3a26; letter-spacing:.06em;
+#hud .banner.warn .sub { font:400 clamp(26px,3.8cqw,50px)/1.1 'Bevan',Georgia,serif; color:#ff3a26; letter-spacing:.06em;
   text-shadow:0 0 14px rgba(255,40,20,.85), 0 2px 4px #000; }
 @keyframes warnStrobe { 0% { opacity:1 } 100% { opacity:.15 } }
 /* boss name card: smaller title so long names fit */
 #hud .banner.boss { left:0; right:0; top:50%; width:auto; transform:translateY(-50%); }   /* full width: ".boss" is also the health bar's style */
 #hud .banner.boss .title { font-size:clamp(38px,6.2cqw,88px); }
+#hud .banner.boss.long .title { font-size:clamp(30px,5cqw,70px); }
 #hud .banner.boss .sub { font-size:clamp(15px,1.7cqw,22px); letter-spacing:.12em; text-transform:uppercase; font-style:normal; color:#ffd8a0; }
 /* ---- boss health: name + segmented bar under the timer (green -> yellow -> red) ---- */
 #hud .boss { position:absolute; top:clamp(96px,14cqh,130px); left:50%; transform:translateX(-50%); width:min(640px,66cqw); text-align:center;
   opacity:0; transition:opacity .35s; }
 #hud .boss.on { opacity:1; }
-#hud .boss .bname { font:400 clamp(17px,2.2cqw,30px)/1 'Rye',Georgia,serif; letter-spacing:.06em; color:#ffe2a8; margin-bottom:6px; }
-#hud .boss .bname .fb { font-family:'Rye',Georgia,serif; font-size:.85em; }
+#hud .boss .bname { font:400 clamp(17px,2.2cqw,30px)/1 'Bevan',Georgia,serif; letter-spacing:.06em; color:#ffe2a8; margin-bottom:6px; }
+#hud .boss .bname .fb { font-family:'Bevan',Georgia,serif; }
 #hud .boss .bbar { display:flex; gap:3px; padding:4px 7px; background:rgba(10,6,4,.55); border:1px solid rgba(255,226,168,.55); border-radius:4px;
   box-shadow:0 2px 8px rgba(0,0,0,.5); }
 #hud .boss .bbar i { flex:1; height:clamp(10px,1.5cqh,15px); background:rgba(255,255,255,.08); transform:skewX(-16deg); position:relative; overflow:hidden; }
@@ -311,6 +313,7 @@ export class HUD {
   banner(text, sub = '', ms = 1400, cls = '') {
     const E = this.el;
     E.banner.classList.toggle('warn', cls === 'warn'); E.banner.classList.toggle('boss', cls === 'boss');
+    E.banner.classList.toggle('long', String(text).length > (cls === 'boss' ? 19 : 12));
     // any other character than letters and digits (/ ! :) gets its own style
     E.bTitle.innerHTML = String(text).replace(/[^A-Za-z0-9 ]/g, c => `<span class="fb">${c}</span>`); E.bSub.innerHTML = sub;
     E.banner.classList.toggle('nosub', !sub); E.banner.style.opacity = 1; this.shade.classList.add('bannered');
