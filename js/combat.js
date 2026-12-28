@@ -5,6 +5,7 @@
 // =====================================================================
 import * as THREE from 'three';
 import { sfx } from './audio.js';
+import { STAGE_W, STAGE_H } from './stage.js';
 
 const ray = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
@@ -110,5 +111,5 @@ export class Combat {
 
 function jitter(aim, spread) {
   const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * spread;
-  return { x: aim.x + Math.cos(a) * r * (innerHeight / innerWidth), y: aim.y + Math.sin(a) * r };
+  return { x: aim.x + Math.cos(a) * r * (STAGE_H / STAGE_W), y: aim.y + Math.sin(a) * r };
 }

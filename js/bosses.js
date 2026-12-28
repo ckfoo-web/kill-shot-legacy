@@ -22,7 +22,7 @@ import { Dynamite, crisisTex, glowTex, sprite, HealthDrop } from './enemies.js';
 import { HEALTH_DROP, PLAYER } from './config.js';
 import { sfx, audio } from './audio.js';
 import { strideOf } from './motion.js';
-import { DEADEYE } from './deadeye.js';
+import { hudClear } from './hudArea.js';
 /** Actions he must never do out of the player's sight (attacking or standing about): hidden = he moves into view. */
 const ATTACKS = new Set(['volley', 'telegraph', 'burst', 'once', 'wait', 'taunt']);
 
@@ -368,6 +368,7 @@ function clearPath(ctx, a, b) {
 /** Does a boss fit here? Solid floor under his whole footprint (no feet hanging off a rail, awning or crate edge),
  *  no wall inside his body, and head-room. Outlaw spots are picked for a slim outlaw; a boss is bigger. */
 function standsWell(ctx, p, half = BODY_HALF) {
+  if (ctx.inRoom && !ctx.inRoom(p)) return false;                                    // saloon: not outside behind the swing doors
   const u = ctx.unit;
   for (let k = 0; k < 8; k++) {
     const a = k / 8 * Math.PI * 2, dir = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
@@ -391,6 +392,8 @@ function frameTest(ctx, stage, scale = 1.6) {
     if (at(p, 1.75, 0).y > 0.95) return false;
     return [-0.42, 0.42].every(off => Math.abs(at(p, 1.2, off).x) < 0.94);
   };
+  const clear = hudClear(cam, u);
+  test.clear = p => test(p) && clear(p, { half: 0.42 * scale, lo: 0.3 * scale, hi: 1.85 * scale, bossBar: true });   // and not behind the on-screen display
   test.aspect = ctx.camera.aspect;
   test.halfAngle = Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect);         // half the width of the view, in radians
   return test;
@@ -399,15 +402,23 @@ function frameTest(ctx, stage, scale = 1.6) {
  *  behind a fence). Street-level outlaw spots that a boss fits on and the player can see head-to-toe, topped up with
  *  open-street spots found by scanning the view. */
 function groundNodes(ctx, stage, scale) {
-  const framed = frameTest(ctx, stage, scale);
+  const best = findNodes(ctx, stage, scale, true);                                  // clear of the on-screen display
+  if (best.length >= 2) return best;
+  const more = findNodes(ctx, stage, scale, false);                                 // cramped street: also allow the rest of the picture
+  return best.concat(more.filter(n => !best.some(o => o.p.distanceTo(n.p) < 1.2 * ctx.unit)));
+}
+function findNodes(ctx, stage, scale, strict) {
+  const frame = frameTest(ctx, stage, scale), framed = strict ? frame.clear : frame;
   const u = ctx.unit, eye = stage.pos, street = eye.y - 1.6 * u;                    // the camera stands 1.6 m above the street
   const inView = p => [0.25, 1.0, 1.75].every(h => {                                 // legs, chest and head visible, nothing in between
     const t = p.clone().addScaledVector(UP, h * u), to = t.clone().sub(eye), d = to.length();
     return !hitWorld(ctx, eye, to.normalize(), d - 0.3 * u);
   });
   const good = p => { const d = p.distanceTo(eye) / u;
-    return Math.abs(p.y - street) < 0.3 * u && d > 6 && d < 20 && framed(p) && standsWell(ctx, p) && inView(p); };
+    return Math.abs(p.y - street) < 0.3 * u && d > (ctx.indoors ? 5 : 6) && d < 20 && framed(p) && standsWell(ctx, p) && inView(p); };
   const out = stage.spots.filter(s => good(s.p)).map(s => ({ p: s.p.clone(), spot: s, high: false }));
+  const overTable = p => [1.4, 1.9, 2.4].every(h => { const t = p.clone().addScaledVector(UP, h * u), to = t.clone().sub(eye), d = to.length(); return !hitWorld(ctx, eye, to.normalize(), d - 0.3 * u); });   // his legs may be behind a table
+  for (const p of stage.bossNodes || []) if (framed(p) && standsWell(ctx, p, 0.5) && overTable(p) && !out.some(o => o.p.distanceTo(p) < 1.5 * u)) out.push({ p: p.clone(), spot: null, high: false });   // hand-picked open floor (saloon)
   // top up with open-street spots in front of the camera
   const cam = new THREE.PerspectiveCamera(); cam.copy(ctx.camera); cam.position.copy(eye); cam.lookAt(stage.look); cam.updateMatrixWorld();
   const nm = new THREE.Matrix3();
@@ -450,7 +461,7 @@ function groundNodes(ctx, stage, scale) {
     if (out.length >= 2) break;
     for (const dist of [8, 6, 10, 5, 12, 7, 9, 14, 4, 16, 18, 3.5]) for (const k of [0, 0.15, -0.15, 0.3, -0.3, 0.45, -0.45, 0.6, -0.6, 0.75, -0.75]) {   // across the screen, never past its edges
       if (out.length >= 4) break;
-      const dir = fwd0.clone().applyAxisAngle(UP, k * framed.halfAngle);
+      const dir = fwd0.clone().applyAxisAngle(UP, k * frame.halfAngle);
       const q = eye.clone().addScaledVector(dir, dist * u); q.y = street;
       const fy = floorAt(ctx, q, street); if (fy === null || Math.abs(fy - street) > 0.3 * u) continue;
       q.y = fy;
@@ -459,7 +470,7 @@ function groundNodes(ctx, stage, scale) {
     }
   }
   //  3) last resort: the street right in front of the player (always exists: the camera stands on it)
-  if (!out.length) {
+  if (!out.length && !strict) {
     const fwd = stage.look.clone().sub(eye).setY(0).normalize();
     const wall = hitWorld(ctx, eye, fwd, 10 * u), room = wall ? wall.distance / u - 1.2 : 8;   // stay on this side of any wall ahead
     for (const dist of [Math.max(2, Math.min(6, room)), Math.max(2.5, Math.min(8, room - 0.5))]) {   // on the real ground under that point (it can dip at the edge of town)
@@ -472,6 +483,7 @@ function groundNodes(ctx, stage, scale) {
 export { groundNodes as bossGroundNodes };   // exposed for checks / debugging
 /** Floor height under x/z near `y` (snaps a walking boss onto steps and dips in the street); null if none close. */
 function floorAt(ctx, p, y) {
+  if (ctx.inRoom && !ctx.inRoom(p)) return null;
   const u = ctx.unit, f = hitWorld(ctx, new THREE.Vector3(p.x, y + 0.7 * u, p.z), DOWN, 1.4 * u);
   return f && Math.abs(f.point.y - y) < 0.5 * u ? f.point.y : null;
 }
@@ -547,6 +559,10 @@ export class BossController {
     const cands = this.nodes.filter(n => n !== this.node && n.p.distanceTo(here) > minDist * u);
     const walkable = cands.filter(n => clearPath(this.ctx, here, n.p));
     if (walkable.length) return pickOne(walkable);
+    if (this.ctx.indoors) {                                  // small room: a shorter walk beats ducking through the floorboards
+      const near = this.nodes.filter(n => n !== this.node && n.p.distanceTo(here) > 1.2 * u && clearPath(this.ctx, here, n.p));
+      if (near.length) return pickOne(near);
+    }
     if (cands.length) return pickOne(cands);                 // goTo() hops there behind cover instead of walking
     const others = this.nodes.filter(n => n !== this.node);
     return others.length ? pickOne(others) : (this.node || this.nodes[0]);
@@ -560,7 +576,7 @@ export class BossController {
       // walk in along the street from one side (rather than rising out of the road)
       const u = this.ctx.unit, toCam = this.ctx.camera.position.clone().sub(n.p).setY(0).normalize(), perp = new THREE.Vector3(-toCam.z, 0, toCam.x);
       let start = null;
-      for (const d of [5, -5, 3.5, -3.5]) {
+      for (const d of this.ctx.indoors ? [5, -5, 3.5, -3.5, 2.2, -2.2] : [5, -5, 3.5, -3.5]) {
         const q = n.p.clone().addScaledVector(perp, d * u), fy = floorAt(this.ctx, q, n.p.y);
         if (fy === null) continue; q.y = fy;
         if (clearPath(this.ctx, q, n.p) && this.seenFrom(this.popEye(), q)) { start = q; break; }   // walks in where you can see him (never from behind a building)
@@ -623,13 +639,14 @@ export class BossController {
       end() { inner?.end?.(); } };
   }
   hop(n) {
-    const drop = 1.9 * this.ctx.unit; let from;
-    return { name: 'hop', start: () => { from = this.c.root.position.clone(); },
+    const inside = this.ctx.indoors, drop = inside ? 0 : 1.9 * this.ctx.unit; let from, back = false;       // indoors: gone in a puff of smoke, not down through the floorboards
+    const smoke = at => this.ctx.fx.smokeCloud(at, 1.85 * (this.data.scale || 1));
+    return { name: 'hop', start: () => { from = this.c.root.position.clone(); back = false; if (inside) smoke(from); },
       tick: (dt, a) => {
         const o = this.c.root;
         if (a.t < 0.35) { const k = easeOut(a.t / 0.35); o.position.copy(from).addScaledVector(UP, -k * drop); this.animate('idle', { crouch: k }); }
         else if (a.t < 0.55) { o.visible = false; o.position.copy(n.p).addScaledVector(UP, -drop); this.invulnerable = true; }
-        else { o.visible = true; this.invulnerable = false; const k = Math.min(1, (a.t - 0.55) / 0.45);
+        else { if (inside && !back) { back = true; smoke(n.p); } o.visible = true; this.invulnerable = false; const k = Math.min(1, (a.t - 0.55) / 0.45);
           o.position.copy(n.p).addScaledVector(UP, -(1 - easeOut(k)) * drop); this.animate('idle', { crouch: 1 - easeOut(k) });
           if (k >= 1) { this.setNode(n); a.done = true; } }
       },
@@ -756,7 +773,7 @@ export class BossController {
 
   takeHit(dmg, info) {
     if (this.dead || this.invulnerable || this.entering) return null;
-    const zone = this.ctx.deadeye?.active ? 'head' : this.zoneAt(info);   // Deadeye: every hit lands as a head shot
+    const zone = this.zoneAt(info);
     const r = this.resolveHit(zone, dmg, info);
     if (r.blocked) {
       sfx.clang(); audio.play('ricochet');
@@ -768,16 +785,7 @@ export class BossController {
       return { killed: false, shield: true };
     }
     // weapon balance vs bosses (e.g. the machine gun does less: config.js WEAPONS[].bossMult)
-    let dealt = r.dmg * (info.weapon?.bossMult ?? 1);
-    // one Deadeye can only take DEADEYE.bossCap of this boss's max health, then it ends
-    const de = this.ctx.deadeye;
-    if (de?.active) {
-      if (this.deUse !== de.uses) { this.deUse = de.uses; this.deDealt = 0; }
-      const cap = this.maxHp * DEADEYE.bossCap;
-      dealt = Math.min(dealt, Math.max(0, cap - this.deDealt));
-      this.deDealt += dealt;
-      if (this.deDealt >= cap - 1e-6) { de.stop(); this.ctx.callout?.('DEADEYE SPENT!', 1200); }
-    }
+    const dealt = r.dmg * (info.weapon?.bossMult ?? 1);
     this.hp = Math.max(this.hp - dealt, this.hpFloor);
     this.flash = 0.09; this.setEmissive(1, 0.25, 0.15); this.recoil = 1;
     this.ctx.bus.emit('enemyHit', { enemy: this, killed: false, point: info.point });
@@ -1181,12 +1189,12 @@ class JackBoss extends BossController {
     this.phase++; this.hpFloor = this.maxHp * (1 - this.phase * 0.25); this.cycle = 1;
     this.hunting = false; this.clearDecoys();
     this.invulnerable = true;
-    const u = this.ctx.unit, slow = this.ctx.deadeye?.active ? DEADEYE.timeScale : 1;   // don't burn the player's Deadeye while he's gone
-    const swing = this.data.relocate * slow; let gone = false;
+    const u = this.ctx.unit;
+    const swing = this.data.relocate; let gone = false;
     this.interruptWith({ name: 'relocate',
       start: () => this.smokeBomb(),
       tick: (dt, a) => {
-        if (!gone && a.t >= 0.14 * slow) { gone = true; this.c.root.visible = false; this.c.root.position.y -= 500 * u; }   // the smoke closes over him first; then out of every ray's way
+        if (!gone && a.t >= 0.14) { gone = true; this.c.root.visible = false; this.c.root.position.y -= 500 * u; }   // the smoke closes over him first; then out of every ray's way
         if (a.t >= swing) { this.appear(); a.done = true; } } }, this.wait(0.4, 'aim'));
   }
   /** Back from the smoke at the start of a stage. */
@@ -1221,6 +1229,8 @@ class JackBoss extends BossController {
       const fy = floorAt(this.ctx, q, street); if (fy === null) continue; q.y = fy;
       if (fits(q)) pool.push({ p: q, spot: null, high: false });
     }
+    const frame = frameTest(this.ctx, st, this.data.scale), open = pool.filter(n => frame.clear(n.p));   // clear of the on-screen display, if there are enough
+    if (open.length >= 3) { pool.length = 0; pool.push(...open); }
     if (!pool.length) pool.push(this.node);
     pool.sort(() => Math.random() - 0.5);
     const angle = p => Math.atan2(p.x - eye.x, p.z - eye.z), gap = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));

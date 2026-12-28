@@ -12,7 +12,6 @@ A first-person Wild West shooter that runs in the browser.
 | Aim and shoot | Mouse / tap |
 | Duck and reload | Release **Space** |
 | Change weapon | **1–4** or right-click |
-| Deadeye | **F** when the meter is full |
 
 ## Run it locally
 

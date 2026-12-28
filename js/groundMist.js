@@ -84,6 +84,7 @@ export class GroundMist {
     });
   }
   update(dt) {
+    if (this.enabled === false) return;                                  // indoors
     for (const p of this.patches) {
       if (!p.on) { if ((p.wait -= dt) <= 0) { let at = null; for (let i = 0; i < 4 && !at; i++) at = this.findSpot(); if (at) this.start(p, at); else p.wait = 0.15; } continue; }
       p.t += dt;

@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { ENEMY, ARCHETYPES, WEAPON_DROP, DROP, HEALTH_DROP, PLAYER } from './config.js';
 import { sfx } from './audio.js';
+import { walkAt, walkLength } from './walkPath.js';
 import { shieldModel } from './posse.js';
 import { crateModel } from './crate.js';
 
@@ -115,9 +116,9 @@ export class Enemy {
     const o = this.c.root;
     o.rotation.set(0, 0, 0);
     if (this.entry.type === 'side') {
-      this.from = this.entry.from;
-      o.position.copy(this.from); o.rotation.y = faceYaw(this.from, this.spot);
-      this.appearDur = Math.max(0.45, this.from.distanceTo(this.spot) / (2.6 * this.ctx.unit));
+      this.from = this.entry.from; this.via = this.entry.via || null;      // via: through a doorway
+      o.position.copy(this.from); o.rotation.y = faceYaw(this.from, this.via || this.spot);
+      this.appearDur = Math.max(0.45, walkLength(this.from, this.via, this.spot) / (2.6 * this.ctx.unit));
     } else {
       o.position.copy(this.spot).addScaledVector(UP, -this.drop()); o.rotation.y = this.toCamYaw;
       this.appearDur = 0.45; this.ctx.pose(this.c, { crouch: 1 });
@@ -194,7 +195,7 @@ export class Enemy {
       this.ctx.bus.emit('enemyHit', { enemy: this, killed: false, shield: true, point: info.point });
       return { killed: false, shield: true };
     }
-    const headshot = info.object?.userData.head || local.y > (this.c.headY ?? 1.55) || !!this.ctx.deadeye?.active;   // Deadeye: every hit is a headshot
+    const headshot = info.object?.userData.head || local.y > (this.c.headY ?? 1.55);
     this.hp -= dmg;
     if (this.hp > 0) {
       this.flinch(wasTelegraphing);
@@ -232,8 +233,10 @@ export class Enemy {
     this.ctx.debris.push({ hat, v: away.multiplyScalar(2.5 * this.ctx.unit).add(new THREE.Vector3(0, (headshot ? 6 : 3.5) * this.ctx.unit, 0)),
       spin: new THREE.Vector3(randFloat(-8, 8), randFloat(-6, 6), randFloat(-8, 8)), floor: this.spot.y, t: 0 });
     // gold supply outlaws always drop a weapon pickup (MG / shotgun / grenade launcher, decided now)
-    if (this.carrier) this.mgr.addPickup(new WeaponDrop(this.ctx, this.mgr, this.deathPos.clone().setY(this.spot.y), this.ctx.player.rollDrop()));
-    else maybeDropHealth(this.ctx, this.mgr, this.deathPos.clone().setY(this.spot.y));
+    // (dropped at his own spot if he fell behind the on-screen display)
+    const dropAt = this.ctx.encounter?.stage?.clear?.(this.deathPos, { lo: 0.6, hi: 1.7 }) === false ? this.spot : this.deathPos;
+    if (this.carrier) this.mgr.addPickup(new WeaponDrop(this.ctx, this.mgr, dropAt.clone().setY(this.spot.y), this.ctx.player.rollDrop()));
+    else maybeDropHealth(this.ctx, this.mgr, dropAt.clone().setY(this.spot.y));
   }
 
   // ---- per-frame ----
@@ -251,7 +254,7 @@ export class Enemy {
         if (this.sub === 'enter') {
           const k = Math.min(1, this.t / this.appearDur);
           if (this.entry.type === 'side') {
-            o.position.lerpVectors(this.from, this.spot, ease(k)); this.phase += dt * 11;
+            const yaw = walkAt(this.from, this.via, this.spot, ease(k), o.position); if (this.via) o.rotation.y = lerpAngle(o.rotation.y, yaw, Math.min(1, dt * 12)); this.phase += dt * 11;
             P(c, { walk: this.phase, walkAmt: 1 - Math.max(0, k - 0.8) / 0.2, aim: Math.max(0, k - 0.6) * 0.8, pitch: this.pitch, t: this.t });
           } else {
             const kk = easeOut(k);
@@ -305,8 +308,8 @@ export class Enemy {
         if (this.sub === 'retreat') {
           const k = clamp(this.t / this.appearDur, 0, 1);
           if (this.entry.type === 'side') {
-            o.rotation.y = lerpAngle(this.toCamYaw, faceYaw(this.spot, this.from), Math.min(1, k * 4));
-            o.position.lerpVectors(this.spot, this.from, ease(k)); this.phase += dt * 11;
+            const yaw = walkAt(this.spot, this.via, this.from, ease(k), o.position);
+            o.rotation.y = lerpAngle(this.toCamYaw, yaw, Math.min(1, k * 4)); this.phase += dt * 11;
             P(c, { aim: 0, pitch: this.pitch, walk: this.phase, walkAmt: k < 1 ? 1 : 0, t: this.t });
           } else {
             P(c, { aim: 1 - k, pitch: this.pitch, crouch: k, t: this.t });
@@ -505,6 +508,7 @@ export class EnemyManager {
     const busy = new Set(this.enemies.filter(e => e.alive).map(e => e.spotObj));
     for (const s of this.ctx.civilians?.busySpots() || []) busy.add(s);
     let free = stage.spots.filter(s => !busy.has(s));
+    if (this.ctx.encounter?.boss) { const open = free.filter(s => s.barClear !== false); if (open.length) free = open; }   // not behind the boss's health bar
     if (!free.length) return null;
     const cam = this.ctx.camera.position;
     let spotObj;

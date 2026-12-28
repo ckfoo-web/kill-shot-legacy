@@ -126,7 +126,8 @@ export class BarrelManager {
         const f = hit(p.clone().addScaledVector(UP, 1.5 * u), DOWN, 3 * u);
         if (!f || Math.abs(f.point.y - s.p.y) > 0.25 * u) continue;
         p.y = f.point.y;
-        const d = p.distanceTo(eye); if (d < 5 * u || d > 20 * u) continue;
+        const d = p.distanceTo(eye); if (d < (ctx.indoors ? 4.2 : 5) * u || d > 20 * u) continue;
+        if (stage.clear && !stage.clear(p, { half: 0.4, lo: 0.1, hi: 1.0 })) continue;   // not behind the on-screen display
         // room around it (no wall or post inside the barrel)
         let tight = false;
         for (let a = 0; a < 8 && !tight; a++) { const dir = new THREE.Vector3(Math.cos(a * Math.PI / 4), 0, Math.sin(a * Math.PI / 4)); if (hit(p.clone().addScaledVector(UP, 0.5 * u), dir, 0.45 * u)) tight = true; }

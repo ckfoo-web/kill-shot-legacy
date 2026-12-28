@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { PLAYER, WEAPONS, WEAPON_ORDER, WEAPON_DROP, DROP, KICK } from './config.js';
 import { sfx, audio } from './audio.js';
+import { toAim } from './stage.js';
 
 export const PS = { MOVING: 'MOVING', COVER: 'COVER', EXPOSED: 'EXPOSED' };
 
@@ -252,7 +253,6 @@ export class PlayerController {
 
   // ---- input ----
   bindInput(canvas, pedal) {
-    const toAim = (x, y) => ({ x: x / innerWidth * 2 - 1, y: -(y / innerHeight) * 2 + 1 });
     // Mouse: left = fire, right = next weapon (mousedown fires per button, unlike pointerdown)
     canvas.addEventListener('mousedown', e => {
       e.preventDefault();

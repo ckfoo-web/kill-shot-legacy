@@ -22,11 +22,14 @@
 <style>
   :root { --gold:#f4c35a; --red:#e2453c; }
   html,body { margin:0; height:100%; overflow:hidden; background:#000; font-family: Georgia, 'Times New Roman', serif; touch-action:none; user-select:none; -webkit-user-select:none; }
+  /* the picture: always 2400 x 1080, scaled to fit the window by js/stage.js */
+  #stage { position:absolute; left:0; top:0; width:2400px; height:1080px; overflow:hidden; transform-origin:0 0; container-type:size; background:#000; }
+  #turn { display:none; position:fixed; left:0; right:0; bottom:12vh; text-align:center; font:600 17px 'Cinzel',Georgia,serif; color:#e9c27a; pointer-events:none; }
+  @media (orientation:portrait) and (pointer:coarse) { #turn { display:block; } }
   canvas { display:block; cursor: none; }   /* the HUD draws a dynamic crosshair */
-  #credits-link { font:600 12px/1 Cinzel,Georgia,serif; color:rgba(255,255,255,.55); letter-spacing:.06em; text-decoration:none; padding:8px 0; } #credits-link:hover, #credits-link:focus-visible { color:#fff; text-decoration:underline; }
   /* ---------- game over ---------- */
   #overlay { position:fixed; inset:0; z-index:20; display:none; flex-direction:column; align-items:center; justify-content:center; background:rgba(16,10,6,.86); color:#f6e7c8; text-align:center; padding:16px; cursor:default; }
-  #overlay h1 { font-family:'Cinzel',Georgia,serif; font-size:clamp(34px,7vw,64px); margin:0 0 8px; color:var(--gold); letter-spacing:3px; }
+  #overlay h1 { font-family:'Cinzel',Georgia,serif; font-size:clamp(34px,7cqw,64px); margin:0 0 8px; color:var(--gold); letter-spacing:3px; }
   #overlay .row { display:flex; gap:14px; flex-wrap:wrap; justify-content:center; }
   #overlay button.ghost { background:transparent; border-color:rgba(244,195,90,.55); color:#e9dcc2; }
   #overlay p { max-width:520px; font-size:18px; line-height:1.5; margin:6px 0; }
@@ -35,7 +38,7 @@
   /* ---- result screen: wood board + RESULT header + metal buttons (art in _asset/ui) ----
      Everything inside .rs is placed in % of the board and sized in cqw, so it scales as one picture. */
   #overlay.result { background:rgba(22,14,8,.62); padding:0; }
-  #overlay .rs { position:relative; container-type:inline-size; width:min(800px, 92vw, 104vh); padding:15.6% 0 3.4%; box-sizing:content-box; margin-bottom:10vh;   /* sits a bit above centre */
+  #overlay .rs { position:relative; container-type:inline-size; zoom:var(--view,1); width:min(800px, 92cqw, 104cqh); padding:15.6% 0 3.4%; box-sizing:content-box; margin-bottom:10cqh;   /* sits a bit above centre */
     font-family:'Roboto','Segoe UI',Arial,sans-serif; color:#f3e2c4; animation:rsIn .45s cubic-bezier(.2,1.3,.4,1) both; }
   #overlay .rs .board { position:relative; aspect-ratio:807/482; background:url('_asset/ui/result_board.png') center/100% 100% no-repeat;
     filter:drop-shadow(0 1.4cqw 2.4cqw rgba(0,0,0,.6)); }
@@ -71,40 +74,40 @@
   #menu[hidden] { display:none; }
   #menu .shade { position:absolute; inset:0; pointer-events:none;
     background:
-      linear-gradient(90deg, rgba(8,5,3,.9) 0%, rgba(8,5,3,.7) 22%, rgba(8,5,3,.28) 46%, rgba(8,5,3,0) 68%),
-      radial-gradient(ellipse 85% 80% at 62% 45%, rgba(0,0,0,0) 45%, rgba(0,0,0,.5) 100%),
+      radial-gradient(ellipse 46% 95% at 50% 50%, rgba(8,5,3,.84) 0%, rgba(8,5,3,.66) 45%, rgba(8,5,3,0) 100%),
+      radial-gradient(ellipse 85% 85% at 50% 50%, rgba(0,0,0,0) 50%, rgba(0,0,0,.5) 100%),
       rgba(26,17,9,.22); }
-  /* layout measured from the reference shot (1920x1080): logo 148px from the left, 145px down, 652px wide;
-     menu items start ~60% down the screen */
-  #menu .col { position:absolute; left:clamp(20px,7.7vw,170px); top:0; bottom:0; width:clamp(240px,min(34vw,76vh),700px); }
-  #menu .logo { margin-top:clamp(20px,13.4vh,170px); }
+  /* logo, best score and buttons: one stack in the middle of the screen; each part has its own space, so nothing can overlap */
+  #menu .col { position:absolute; inset:0; zoom:var(--view,1); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:62px; }
   /* the logo file has empty margins: show only its 1720x989 artwork */
-  #menu .logo { width:100%; aspect-ratio:1720/989; background:url('_asset/ui/logo.webp') 50.714% 52.577% / 116.279% auto no-repeat;
+  #menu .logo { flex:none; width:630px; aspect-ratio:1720/989; background:url('_asset/ui/logo.webp') 50.714% 52.577% / 116.279% auto no-repeat;
     filter:drop-shadow(0 8px 20px rgba(0,0,0,.65)); }
-  #menu nav { position:absolute; left:0; top:68.5vh; display:flex; flex-direction:column; align-items:flex-start; gap:clamp(6px,1.6vh,22px); }
+  #menu nav { position:relative; margin-top:-6px; display:flex; flex-direction:column; align-items:center; gap:18px; }
   #menu .item { all:unset; box-sizing:border-box; position:relative; cursor:pointer; padding:4px 0; font-family:'Cinzel',Georgia,serif; font-weight:600;
-    font-size:clamp(18px,1.8vw,36px); letter-spacing:.04em; color:#685e49; text-shadow:0 2px 8px rgba(0,0,0,.75);
-    transition:color .18s, padding-left .18s; }
-  #menu .item::before { content:''; position:absolute; left:0; top:50%; width:3px; height:1.05em; background:#f4efe6; border-radius:1px;
+    font-size:calc(36px / var(--view,1) * min(var(--ui,1), 1.35)); letter-spacing:.04em; color:#8b7f66; text-shadow:0 2px 8px rgba(0,0,0,.75);
+    transition:color .18s; }
+  #menu .item::before, #menu .item::after { content:''; position:absolute; top:50%; width:3px; height:1.05em; background:#f4efe6; border-radius:1px;
     transform:translateY(-50%) scaleY(0); transition:transform .18s; box-shadow:0 0 8px rgba(255,240,210,.35); }
-  #menu .item.sel { color:#ffffff; padding-left:clamp(20px,1.5vw,28px); }
-  #menu .item.sel::before { transform:translateY(-50%) scaleY(1); }
+  #menu .item::before { left:-26px; } #menu .item::after { right:-26px; }
+  #menu .item.sel { color:#ffffff; }
+  #menu .item.sel::before, #menu .item.sel::after { transform:translateY(-50%) scaleY(1); }
   #menu .item:disabled { cursor:wait; opacity:.4; }
   #menu .item:focus, #menu .item:focus-visible { outline:none; }
-  #progress { margin-top:18px; min-height:1.2em; font:14px Georgia,serif; letter-spacing:1px; color:#b9ab92; }
+  #credits-link { position:absolute; left:44px; bottom:36px; font:600 26px/1 Cinzel,Georgia,serif; color:rgba(255,255,255,.6); letter-spacing:.06em; text-decoration:none; padding:8px 0; } #credits-link:hover, #credits-link:focus-visible { color:#fff; text-decoration:underline; }
+  #progress { position:absolute; right:44px; bottom:36px; white-space:nowrap; font:26px Georgia,serif; letter-spacing:1px; color:#b9ab92; }
   /* best score: under the logo - small label, then the big number with the area beside it */
-  #best-score { position:absolute; left:0; top:52.5vh; font-family:'Cinzel',Georgia,serif; color:#ffffff; text-shadow:0 2px 10px rgba(0,0,0,.6); pointer-events:none; line-height:1; white-space:nowrap; }
-  #best-score .lbl { font-weight:600; font-size:clamp(12px,1.25vw,24px); letter-spacing:.02em; color:#ffffff; margin-bottom:.6em; }
-  /* band behind the best score: #867257 at 80% transparency, from the screen's left edge, fading out on the right */
+  #best-score { position:relative; text-align:center; font-family:'Cinzel',Georgia,serif; color:#ffffff; text-shadow:0 2px 10px rgba(0,0,0,.6); pointer-events:none; line-height:1; white-space:nowrap; }
+  #best-score .lbl { font-weight:600; font-size:clamp(12px,1.25cqw,24px); letter-spacing:.02em; color:#ffffff; margin-bottom:.6em; }
+  /* band behind the best score: #867257 at 80% transparency, fading out on both sides */
   #best-score { isolation:isolate; }
-  #best-score::before { content:''; position:absolute; z-index:-1; top:-2.6vh; bottom:-2.8vh; left:calc(-1 * clamp(20px,7.7vw,170px)); width:55vw;
-    background:linear-gradient(90deg, rgba(134,114,87,.2) 0%, rgba(134,114,87,.2) 62%, rgba(134,114,87,0) 100%); }
+  #best-score::before { content:''; position:absolute; z-index:-1; top:-24px; bottom:-26px; left:50%; width:1300px; transform:translateX(-50%);
+    background:linear-gradient(90deg, rgba(134,114,87,0) 0%, rgba(134,114,87,.24) 30%, rgba(134,114,87,.24) 70%, rgba(134,114,87,0) 100%); }
   #best-score:empty { display:none; }   /* no saved score yet: hide the band too */
-  #best-score .row { display:flex; align-items:center; gap:clamp(10px,1.2vw,24px); }
-  #best-score .num { font-weight:700; font-size:clamp(28px,2.9vw,56px); letter-spacing:.01em; }
-  #best-score .area { font-weight:700; font-size:clamp(14px,1.5vw,29px); color:#ffffff; }
+  #best-score .row { display:flex; align-items:center; justify-content:center; gap:clamp(10px,1.2cqw,24px); }
+  #best-score .num { font-weight:700; font-size:clamp(28px,2.9cqw,56px); letter-spacing:.01em; }
+  #best-score .area { font-weight:700; font-size:clamp(14px,1.5cqw,29px); color:#ffffff; }
   /* fullscreen toggle, top-left */
-  #fs-btn { all:unset; position:absolute; left:clamp(16px,2vw,40px); top:clamp(16px,3.7vh,40px); width:clamp(30px,2.3vw,44px); height:clamp(30px,2.3vw,44px); cursor:pointer;
+  #fs-btn { all:unset; position:absolute; left:clamp(16px,2cqw,40px); top:clamp(16px,3.7cqh,40px); width:66px; height:66px; cursor:pointer;
     color:#cfc6b8; opacity:.4; transition:opacity .15s, color .15s, transform .15s; z-index:2; }
   #fs-btn:hover, #fs-btn:focus-visible { opacity:1; color:#fff; transform:scale(1.08); }
   #fs-btn svg { width:100%; height:100%; display:block; filter:drop-shadow(0 2px 4px rgba(0,0,0,.6)); }
@@ -113,9 +116,9 @@
   #options { position:fixed; inset:0; z-index:30; display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(0,0,0,.6); cursor:default; opacity:0; transition:opacity .2s; }
   #options[hidden] { display:none; }
   #options.open { opacity:1; }
-  #options .panel { position:relative; width:min(460px,100%); box-sizing:border-box; padding:clamp(20px,3vw,34px); background:linear-gradient(180deg,#2b1b10 0%,#1b110a 100%);
+  #options .panel { position:relative; width:min(460px,100%); box-sizing:border-box; padding:clamp(20px,3cqw,34px); background:linear-gradient(180deg,#2b1b10 0%,#1b110a 100%);
     border:1px solid rgba(233,194,122,.45); border-radius:10px; box-shadow:0 24px 60px rgba(0,0,0,.7); color:#efe3cc; font:15px/1.5 Georgia,serif; }
-  #options h2 { margin:0 0 18px; font:700 clamp(22px,3vw,30px) 'Cinzel',Georgia,serif; letter-spacing:.06em; color:#e9c27a; text-align:center; }
+  #options h2 { margin:0 0 18px; font:700 clamp(22px,3cqw,30px) 'Cinzel',Georgia,serif; letter-spacing:.06em; color:#e9c27a; text-align:center; }
   #options .opt { all:unset; box-sizing:border-box; display:flex; align-items:center; justify-content:space-between; width:100%; padding:12px 14px; margin:6px 0; border-radius:8px; cursor:pointer;
     font:600 18px 'Cinzel',Georgia,serif; letter-spacing:.04em; color:#efe3cc; background:rgba(255,255,255,.04); border:1px solid transparent; }
   #options .opt:hover, #options .opt:focus-visible, #options .opt.sel { border-color:rgba(255,211,90,.6); background:rgba(255,211,90,.08); }
@@ -128,25 +131,20 @@
   #options .ok { display:block; margin:20px auto 0; padding:10px 38px; font:600 17px 'Cinzel',Georgia,serif; letter-spacing:.08em; color:#1b110a;
     background:linear-gradient(#f4d58e,#d9a64a); border:0; border-radius:6px; cursor:pointer; }
   #options .ok:focus, #options .ok:focus-visible { outline:none; box-shadow:0 0 0 2px #fff3d6; }
-  @media (max-width:600px) { #best-score { position:relative; top:auto; margin-top:3.5vh; } #best-score::before { left:-16px; width:100vw; top:-1.6vh; bottom:-1.8vh; } }
-  /* slow-motion finisher: cinema bars + punchier colour; Deadeye: warm sepia + vignette */
+  /* slow-motion finisher: cinema bars + punchier colour */
   #cine::before, #cine::after { content:''; position:fixed; left:0; right:0; height:0; background:#000; pointer-events:none; transition:height .2s ease-out; }
   #cine::before { top:0; } #cine::after { bottom:0; }
-  body.slowmo #cine::before, body.slowmo #cine::after { height:6vh; }
-  body.slowmo > canvas { filter:saturate(1.3) contrast(1.08); }
-  body.deadeye > canvas { filter:sepia(.55) saturate(1.45) contrast(1.08); }
-  #deadeye-fx { position:fixed; inset:0; pointer-events:none; opacity:0; transition:opacity .25s;
-    background:radial-gradient(ellipse at center, rgba(0,0,0,0) 52%, rgba(110,52,8,.6) 100%); }
-  body.deadeye #deadeye-fx { opacity:1; }
+  body.slowmo #cine::before, body.slowmo #cine::after { height:6cqh; }
+  body.slowmo #stage > canvas { filter:saturate(1.3) contrast(1.08); }
   /* area reward: pick 1 of 3 upgrades */
   #reward { position:fixed; inset:0; z-index:22; display:flex; align-items:center; justify-content:center; background:rgba(12,8,4,.66); cursor:default; opacity:0; transition:opacity .25s; }
   #reward[hidden] { display:none; }
   #reward.open { opacity:1; }
   #reward .rw { text-align:center; color:#efe3cc; font:15px Georgia,serif; padding:16px; }
-  #reward h2 { margin:0; font:700 clamp(26px,4vw,44px) 'Cinzel',Georgia,serif; color:#e9c27a; letter-spacing:.08em; text-shadow:0 3px 10px #000; }
+  #reward h2 { margin:0; font:700 clamp(26px,4cqw,44px) 'Cinzel',Georgia,serif; color:#e9c27a; letter-spacing:.08em; text-shadow:0 3px 10px #000; }
   #reward p { margin:6px 0 24px; color:#cdbd9f; }
-  #reward .cards { display:flex; gap:clamp(10px,2vw,26px); justify-content:center; flex-wrap:wrap; }
-  #reward .card { all:unset; box-sizing:border-box; cursor:pointer; width:clamp(170px,20vw,240px); min-height:230px; padding:22px 16px 14px; border-radius:12px;
+  #reward .cards { display:flex; gap:clamp(10px,2cqw,26px); justify-content:center; flex-wrap:wrap; }
+  #reward .card { all:unset; box-sizing:border-box; cursor:pointer; width:clamp(170px,20cqw,240px); min-height:230px; padding:22px 16px 14px; border-radius:12px;
     background:linear-gradient(180deg,#3a2414,#1e130a); border:2px solid rgba(233,194,122,.45); box-shadow:0 14px 34px rgba(0,0,0,.6);
     display:flex; flex-direction:column; align-items:center; gap:10px; transition:transform .15s, border-color .15s, box-shadow .15s; }
   #reward .card:hover, #reward .card:focus-visible { transform:translateY(-6px); border-color:#ffd35a; box-shadow:0 18px 40px rgba(0,0,0,.7), 0 0 22px rgba(255,211,90,.35); }
@@ -165,13 +163,13 @@
     cursor:default; opacity:0; transition:opacity .2s; }
   #tutorial[hidden] { display:none; }
   #tutorial.open { opacity:1; }
-  #tutorial .panel { position:relative; width:min(880px,100%); max-height:min(86vh,760px); overflow:auto; box-sizing:border-box; padding:clamp(18px,3vw,34px);
+  #tutorial .panel { position:relative; width:min(880px,100%); max-height:min(calc(86cqh / var(--pop,1)),760px); overflow:auto; box-sizing:border-box; padding:clamp(18px,3cqw,34px);
     background:linear-gradient(180deg,#2b1b10 0%,#1b110a 100%); border:1px solid rgba(233,194,122,.45); border-radius:10px;
     box-shadow:0 24px 60px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,230,180,.08); color:#efe3cc; font:15px/1.55 Georgia,serif;
     transform:translateY(10px) scale(.98); transition:transform .2s; touch-action:pan-y; scrollbar-width:none; -ms-overflow-style:none; }
   #tutorial .panel::-webkit-scrollbar { display:none; }
   #tutorial.open .panel { transform:none; }
-  #tutorial h2 { margin:0 0 4px; font:700 clamp(22px,3vw,32px) 'Cinzel',Georgia,serif; letter-spacing:.06em; color:#e9c27a; text-align:center; }
+  #tutorial h2 { margin:0 0 4px; font:700 clamp(22px,3cqw,32px) 'Cinzel',Georgia,serif; letter-spacing:.06em; color:#e9c27a; text-align:center; }
   #tutorial .sub { margin:0 0 20px; text-align:center; color:#b9ab92; font-size:14px; }
   #tutorial .grid { display:grid; grid-template-columns:1fr 1fr; gap:14px 26px; }
   #tutorial section { min-width:0; }
@@ -189,22 +187,20 @@
   #tutorial .ok:focus, #tutorial .ok:focus-visible, #tutorial .x:focus, #tutorial .x:focus-visible { outline:none; }
   #tutorial .x { position:absolute; top:10px; right:12px; width:34px; height:34px; border:0; border-radius:50%; background:transparent; color:#cdbd9f; font:24px/1 Georgia,serif; cursor:pointer; }
   #tutorial .x:hover { background:rgba(255,255,255,.08); color:#fff; }
-  @media (max-width:720px) { #tutorial .grid { grid-template-columns:1fr; } }
-  @media (max-width:600px) {
-    #menu .shade { background:linear-gradient(180deg, rgba(8,5,3,.82) 0%, rgba(8,5,3,.55) 55%, rgba(8,5,3,.25) 100%), rgba(26,17,9,.2); }
-    #menu .col { left:16px; right:16px; width:auto; max-width:420px; }
-    #menu nav { position:relative; top:auto; margin-top:3vh; }
-    #menu .item { font-size:20px; }
-  }
+  #reward > * { zoom:calc(var(--pop,1) * 1.3); }   /* Area Reward: 30% bigger than the other pop-ups */
+  #tutorial .panel, #options .panel { zoom:var(--pop,1); }   /* zoomed like the rest, and readable pop-ups on phones (js/stage.js) */
 </style>
 </head>
 <body>
-<div id="deadeye-fx"></div>
+<div id="turn">Turn your phone sideways for a bigger picture</div>
+<div id="stage">
 <div id="cine"></div>
 <div id="hud"></div>
 <div id="fade"></div>
 <div id="menu">
   <div class="shade"></div>
+  <div id="progress">Loading…</div>
+  <a id="credits-link" href="credits.html" target="_blank" rel="noopener">Credits</a>
   <div class="col">
     <div class="logo" role="img" aria-label="Kill Shot Legacy Remake"></div>
     <div id="best-score"></div>
@@ -212,8 +208,6 @@
       <button class="item sel" id="start" disabled>Game Start</button>
       <button class="item" id="tutorial-btn">Tutorial</button>
       <button class="item" id="options-btn">Option</button>
-      <a id="credits-link" href="credits.html" target="_blank" rel="noopener">Credits</a>
-      <div id="progress">Loading…</div>
     </nav>
   </div>
   <button id="fs-btn" aria-label="Full screen" title="Full screen">
@@ -279,7 +273,6 @@
         <ul>
           <li><b>Townswomen in long skirts</b> sometimes step out with their hands up &mdash; <span class="red">don't shoot them</span> (&minus;1 life, &minus;1,000 points). Let them get away for +300</li>
           <li>Shoot a red <b>powder barrel</b> to blow up every outlaw standing near it</li>
-          <li><b>Deadeye</b>: kills fill the meter; when it's full press <kbd>F</kbd> (or tap the meter) for 5 s of slow motion where every hit is a headshot</li>
           <li>After each boss, choose <b>1 of 3 upgrades</b> for the rest of the run. Bosses turn nastier below half health</li>
         </ul>
       </section>
@@ -299,6 +292,7 @@
   <div class="rw"><h2 id="reward-title">Area Reward</h2><p>Choose one upgrade for the rest of this run</p><div class="cards"></div></div>
 </div>
 
+</div>
 <script>
 /* Stop the browser zooming the page during play: double-tap / double-click zoom,
    pinch zoom (iOS Safari ignores user-scalable=no), Ctrl + wheel and Ctrl +/-/0. */
@@ -332,11 +326,15 @@
   "three-mesh-bvh": "https://unpkg.com/three-mesh-bvh@0.7.6/build/index.module.js"
 } }
 </script>
+<script type="module" src="js/stage.js"></script>   <!-- fits the picture to the window straight away, before the 3D engine has downloaded -->
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
+import { stage, STAGE_W, STAGE_H, VIEW_ZOOM } from './js/stage.js';
+import { hudClear } from './js/hudArea.js';
+import { PLAYER } from './js/config.js';
 import { EventBus } from './js/events.js';
 import { sfx, audio } from './js/audio.js';
 import { PlayerController } from './js/player.js';
@@ -353,10 +351,12 @@ import { BarrelManager } from './js/barrels.js';
 import { CivilianManager } from './js/civilian.js';
 import { loadLadies } from './js/ladies.js';
 import { loadCrate } from './js/crate.js';
-import { Deadeye, DEADEYE } from './js/deadeye.js';
 import { TimeOfDay, makeSky } from './js/timeOfDay.js';
 import { GroundMist } from './js/groundMist.js';
 import { loadPosse, buildOutlaw } from './js/posse.js';
+import { WILD_WEST, WILD_WEST_FILE, prepareWildWest, partKey } from './js/wildWestTown.js';   // the town; ?town=classic = the old one
+import { loadSaloon, makeSaloonStage, placeForArea, newTrip, forcedPlace, saloonFloor, insideSaloon } from './js/saloon.js';   // second place: every 2 areas
+import { loadTrain, makeTrainStage } from './js/train.js';   // third place: the moving train
 import { rollPerks, applyPerk, resetPerks } from './js/perks.js';
 // fast ray casts against the town (line-of-sight checks run thousands of rays per stage)
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
@@ -369,11 +369,11 @@ const easeOut = k => 1 - Math.pow(1 - k, 3);
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(1);
+renderer.setSize(STAGE_W, STAGE_H);            // always drawn at 2400 x 1080; js/stage.js scales it to the window
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NoToneMapping;   // plain colours, like a model viewer (no filmic orange push)
-document.body.prepend(renderer.domElement);
+stage.el.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
 // Sky, fog and light colours come from js/timeOfDay.js (dusk on the menu, then day or night at random)
@@ -381,7 +381,8 @@ scene.background = new THREE.Color();
 scene.fog = new THREE.Fog(0x000000, 60, 260);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.05, 2000);
+const camera = new THREE.PerspectiveCamera(2 * Math.atan(Math.tan(Math.PI / 6) / VIEW_ZOOM) * 180 / Math.PI, STAGE_W / STAGE_H, 0.05, 2000);   // 60 degrees, zoomed in by VIEW_ZOOM
+const BASE_FOV = camera.fov;
 // soft studio-style environment light (what model viewers use) so every facade is evenly lit
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 const fillLight = new THREE.HemisphereLight(0xf4efe9, 0x8a7a6a, 0.9); scene.add(fillLight);
@@ -391,25 +392,21 @@ sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
 sun.shadow.radius = 4;
 scene.add(sun, sun.target);
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
-});
 
 // ---------- Load the town ----------
 const loader = new GLTFLoader();
 const posseLoading = Promise.all([loadPosse(), loadLadies(), loadCrate()]);   // rigged outlaws and townswomen download alongside the town
 const progressEl = document.getElementById('progress');
-const cityGltf = await new Promise((res, rej) => loader.load('_asset/western_city.glb', res,
-  e => { progressEl.textContent = `Loading town ${Math.min(100, Math.round(e.loaded / 13581060 * 100))}%`; }, rej));   // real file size: compressed hosts such as GitHub Pages report a smaller total
-progressEl.textContent = 'Loading characters…';
+const cityGltf = await new Promise((res, rej) => loader.load(WILD_WEST ? WILD_WEST_FILE : '_asset/western_city.glb', res,
+  e => { progressEl.textContent = `Loading town ${Math.min(100, Math.round(e.loaded / (WILD_WEST ? 8955448 : 13581060) * 100))}%`; }, rej));   // real file sizes: compressed hosts such as GitHub Pages report a smaller total
 await posseLoading;
-const city = cityGltf.scene;
+const wildWest = WILD_WEST ? prepareWildWest(cityGltf) : null;
+const city = wildWest ? wildWest.group : cityGltf.scene;
 scene.add(city);
 city.updateMatrixWorld(true);
 const cityMeshes = [];
 city.traverse(o => { if (o.isMesh) { cityMeshes.push(o); o.material.side = THREE.DoubleSide; o.castShadow = o.receiveShadow = true; o.geometry.computeBoundsTree(); } });
-const cityBox = new THREE.Box3().setFromObject(city);
+const cityBox = wildWest ? wildWest.box : new THREE.Box3().setFromObject(city);
 const citySize = cityBox.getSize(new THREE.Vector3());
 { // sun high over the town so shadows fall short and soft
   const c = cityBox.getCenter(new THREE.Vector3()), r = Math.max(citySize.x, citySize.z) * 0.6;
@@ -424,8 +421,9 @@ scene.add(sky);
 const ray = new THREE.Raycaster();
 ray.firstHitOnly = true;
 const DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0);
+let castTop = cityBox.max.y + 5;          // indoors this is just under the upstairs floor
 function castDown(x, z) {
-  ray.set(new THREE.Vector3(x, cityBox.max.y + 5, z), DOWN); ray.far = Infinity;
+  ray.set(new THREE.Vector3(x, castTop, z), DOWN); ray.far = Infinity;
   return ray.intersectObjects(cityMeshes, false)[0] || null;
 }
 function castFrom(origin, dir, far = Infinity) {
@@ -435,7 +433,8 @@ function castFrom(origin, dir, far = Infinity) {
 const randX = () => lerp(cityBox.min.x, cityBox.max.x, Math.random());
 const randZ = () => lerp(cityBox.min.z, cityBox.max.z, Math.random());
 let groundY, unit;
-{ // ground level = low cluster of downward hits
+if (wildWest) ({ groundY, unit } = wildWest);
+else { // ground level = low cluster of downward hits
   const ys = [];
   for (let i = 0; i < 300; i++) { const h = castDown(randX(), randZ()); if (h) ys.push(h.point.y); }
   ys.sort((a, b) => a - b);
@@ -846,23 +845,32 @@ function findEntries(spot, pos, cam) {
   }
   return entries;
 }
+// the view when the player has popped out of cover (leaning a little forward and up): that's when he shoots
+function popCamera(pos, look) {
+  const c = camera.clone(), E = PLAYER.exposedOffset;
+  c.position.copy(pos).addScaledVector(look.clone().sub(pos).setY(0).normalize(), E.forward * unit).addScaledVector(UP, E.up * unit);
+  c.fov = BASE_FOV; c.updateProjectionMatrix(); c.lookAt(look); return c;
+}
+// a pitched roof in the new town: nobody should stand there (flat balconies and porches are fine)
+const roofN = new THREE.Matrix3();
+const onRoof = h => !!wildWest && h.point.y - groundY > 1.2 * unit && Math.abs(h.face.normal.clone().applyMatrix3(roofN.getNormalMatrix(h.object.matrixWorld)).normalize().y) < 0.97;
 function findSpots(pos, look) {
   const view = viewFrom(pos, look); pos = view.p;
   tmpCam.copy(camera); tmpCam.position.copy(pos); tmpCam.lookAt(view.L); tmpCam.updateMatrixWorld();
   tmpCam.updateProjectionMatrix();
-  const spots = [], nm = new THREE.Matrix3();
-  for (let i = 0; i < 220 && spots.length < 14; i++) {
+  const spots = [], nm = new THREE.Matrix3(), clear = findSpots.clear = hudClear(popCamera(pos, look), unit);       // clear: not behind the on-screen display
+  for (let i = 0; i < 420 && spots.length < 14; i++) {
     ray.setFromCamera(new THREE.Vector2(randFloat(-0.8, 0.8), randFloat(-0.7, 0.35)), tmpCam); ray.far = 26 * unit;
     const h = ray.intersectObjects(cityMeshes, false)[0];
     if (!h || !h.face || h.distance < 3.5 * unit) continue;
     const n = h.face.normal.clone().applyMatrix3(nm.getNormalMatrix(h.object.matrixWorld)).normalize();
-    if (n.y < 0.75) continue;
+    if (n.y < 0.75 || onRoof(h) || !clear(h.point)) continue;
     if (castFrom(atH(h.point, 0.05), UP, COWBOY_H * 1.1)) continue;                  // head-room
     if (!seen(pos, atH(h.point, 1.4), tmpCam)) continue; // chest must be visible
     if (spots.some(s => s.p.distanceTo(h.point) < 1.2 * unit)) continue;
     const entries = findEntries(h.point.clone(), pos, tmpCam);
     if (!entries.length) continue;
-    spots.push({ p: h.point.clone(), entries });
+    spots.push({ p: h.point.clone(), entries, barClear: clear(h.point, { bossBar: true }) });
   }
   // extra pass: hunt for hiding places just behind low cover (barrels, troughs, railings, wagons)
   let rises = spots.filter(s => s.entries.some(e => e.type === 'rise')).length;
@@ -874,18 +882,34 @@ function findSpots(pos, look) {
     for (const back of [0.45, 0.8]) {
       const q = h.point.clone().addScaledVector(flat, back * unit);
       const floor = castFrom(q.clone().setY(h.point.y + 1.5 * unit), DOWN, 3 * unit);
-      if (!floor) continue;
-      const p = floor.point.clone();
+      if (!floor || onRoof(floor)) continue;
+      const p = floor.point.clone(); if (!clear(p)) continue;
       if (h.point.y - p.y < 0.55 * unit || h.point.y - p.y > 1.3 * unit) continue;   // cover must be roughly waist high
       if (castFrom(atH(p, 0.05), UP, COWBOY_H * 1.1)) continue;
       if (!seen(pos, atH(p, 1.45), tmpCam)) continue;
       if (spots.some(s => s.p.distanceTo(p) < 1.2 * unit)) continue;
       const entries = findEntries(p, pos, tmpCam).filter(e => e.type === 'rise');
       if (!entries.length) continue;
-      spots.push({ p, entries }); rises++; break;
+      spots.push({ p, entries, barClear: clear(p, { bossBar: true }) }); rises++; break;
     }
   }
+  if (wildWest && place === 'town') addBalconySpots(spots, pos, clear);
   return spots;
+}
+// up to two outlaws' places on the balconies in view: he steps out of the upstairs door (js/wildWestTown.js)
+function addBalconySpots(spots, pos, clear) {
+  let n = 0;
+  for (const b of wildWest.balconies.slice().sort(() => Math.random() - 0.5)) {
+    if (n >= 2) break;
+    const floor = castFrom(atH(b.p, 0.6), DOWN, 1.2 * unit); if (!floor) continue;
+    const p = floor.point.clone(), d = p.distanceTo(pos);
+    if (d < 5 * unit || d > 26 * unit || !clear(p)) continue;
+    if (![1.4, 1.75].every(h => seen(pos, atH(p, h), tmpCam))) continue;                       // chest and head above the railing
+    if (spots.some(s => s.p.distanceTo(p) < 1.5 * unit)) continue;
+    const from = b.from.clone().setY(p.y);
+    if ([0.6, 1.1, 1.7].some(h => seen(pos, atH(from, h), tmpCam))) continue;                  // starts out of sight, indoors
+    spots.push({ p, entries: [{ type: 'side', from }], barClear: clear(p, { bossBar: true }), balcony: true }); n++;
+  }
 }
 const nmTmp = new THREE.Matrix3();
 function isFacade(h, dir) {
@@ -902,11 +926,45 @@ function frontScore(pos, dir) {
   for (let i = -3; i <= 3; i++) for (const up of [-0.08, 0.1, 0.3]) {
     const d = dir.clone().applyAxisAngle(UP, i * 0.12).addScaledVector(UP, up).normalize();
     const h = castFrom(pos, d, 30 * unit);
-    if (h && /wood|roof|star|chimney/i.test(h.object.material.name || '')) seenObjs.add(h.object);
+    if (h && /wood|roof|star|chimney/i.test(h.object.material.name || '')) seenObjs.add(wildWest ? partKey(h) : h.object);
   }
   return seenObjs.size;
 }
+// ---------- Places: the town, the saloon (js/saloon.js) and the train (js/train.js) ----------
+let place = 'town', saloon = null, train = null;
+const townMeshes = cityMeshes.slice(), townCastTop = castTop;
+const saloonLoading = loadSaloon().then(s => { saloon = s; scene.add(s.group); return s; }).catch(e => console.warn('[game] saloon not loaded, staying in town', e));
+const trainLoading = loadTrain().then(t => { train = t; scene.add(t.group); return t; }).catch(e => console.warn('[game] train not loaded, staying in town', e));
+const placeLoading = { saloon: saloonLoading, train: trainLoading }, placeOf = name => name === 'saloon' ? saloon : name === 'train' ? train : null;   // null = not there yet (or the town)
+if (placeLoading[forcedPlace]) await placeLoading[forcedPlace];
+const saloonTools = {
+  eyeHeight: EYE, seen, popClear: (pos, look) => hudClear(popCamera(pos, look), unit),
+  viewCam(pos, look) { tmpCam.copy(camera); tmpCam.fov = BASE_FOV; tmpCam.position.copy(pos); tmpCam.lookAt(look); tmpCam.updateMatrixWorld(); tmpCam.updateProjectionMatrix(); return tmpCam; },
+  floorAt(p) { const h = castFrom(atH(p, 0.9), DOWN, 1.1 * unit); return h && Math.abs(h.point.y - p.y) < 0.1 ? h.point.clone() : null; },
+  roomy: (p, r = 0.3) => dirs16.every(d => [0.5, 1.3].every(h => !castFrom(atH(p, h), d, r * unit))),
+  extraSpots: (pos, look) => findSpots(pos, look).filter(s => {
+    s.entries = s.entries.filter(e => !e.from || insideSaloon(e.from));                 // never wait behind the swing doors
+    return s.entries.length && saloonFloor(s.p.y) === 0 && insideSaloon(s.p);
+  }),
+};
+const trainTools = { ...saloonTools, setMeshes: list => { cityMeshes.length = 0; cityMeshes.push(...list); }, aimSun: (...v) => timeOfDay.aimSun(...v) };
+const TOWN_FAR = camera.far;
+/** Swap the world: what you see, what bullets and feet touch, and the light. Returns true if it changed. */
+function setPlace(name) {
+  if (name !== 'town' && !placeOf(name)) name = 'town';
+  if (name === place) return false;
+  place = name; const room = placeOf(name);
+  city.visible = !room; for (const p of [saloon, train]) if (p) p.group.visible = p === room;
+  cityMeshes.length = 0; cityMeshes.push(...(room ? room.meshes : townMeshes));   // the same list is shared with outlaws, bosses, barrels...
+  castTop = room ? room.castTop : townCastTop;
+  camera.far = room === train && room ? 1300 : TOWN_FAR; camera.updateProjectionMatrix();         // the train's far mesas
+  ctx.indoors = !!room; ctx.inRoom = room ? room.inside || insideSaloon : null; timeOfDay.setPlace(room); train?.reset();
+  return true;
+}
+
 function makeStage(prev, relaxed = false) {   // relaxed: second pass with looser rules, so a bad random streak never leaves us without a stage
+  if (place === 'saloon') return makeSaloonStage(saloonTools, prev);
+  if (place === 'train') return makeTrainStage(train, trainTools, prev);
   const inset = 0.15;
   for (let attempt = 0; attempt < 500; attempt++) {
     const pos = streetPoint(lerp(cityBox.min.x + citySize.x * inset, cityBox.max.x - citySize.x * inset, Math.random()),
@@ -961,10 +1019,13 @@ function makeStage(prev, relaxed = false) {   // relaxed: second pass with loose
     }
     if (blocked) continue;
     const look = pos.clone().addScaledVector(dir, 10 * unit);
-    look.y = pos.y + 0.6 * unit + (Math.random() < 0.5 ? 1.5 * unit : 0);
+    look.y = pos.y + (Math.random() < 0.5 ? 0.2 : 0.9) * unit;   // level, or tilted up a little toward the balconies
+    if (wildWest && Math.random() < 0.7 && wildWest.balconies.some(b => {                       // a balcony ahead: tilt up enough to frame an outlaw on it
+      const to = b.p.clone().sub(pos).setY(0), d = to.length(); return d > 7 * unit && d < 20 * unit && to.normalize().dot(dir) > 0.8;
+    })) look.y = pos.y + 1.7 * unit;
     const spots = findSpots(pos, look);
     if (spots.length < (relaxed ? 3 : 5)) continue;
-    return { pos, look, spots, path };
+    return { pos, look, spots, path, clear: findSpots.clear };
   }
   return relaxed ? null : makeStage(prev, true);
 }
@@ -1018,7 +1079,6 @@ const score = ctx.score = new ScoreSystem(bus);
 const encounter = ctx.encounter = new EncounterManager(ctx);
 ctx.barrels = new BarrelManager(ctx);                         // explosive powder barrels in the street
 ctx.civilians = new CivilianManager(ctx);                     // townswomen: don't shoot!
-const deadeye = ctx.deadeye = new Deadeye(ctx);               // kill meter -> F: slow-mo headshots
 resetPerks(ctx);                                              // area-reward upgrades for this run
 bus.on('civilianShot', ({ lives }) => player.penalty(lives));
 const hud = ctx.hud = new HUD(ctx);
@@ -1035,11 +1095,34 @@ const mist = ctx.mist = new GroundMist({ scene, camera, cityMeshes, unit });   /
 const timeOfDay = ctx.timeOfDay = new TimeOfDay({ renderer, scene, sky, sun, fill: fillLight, city, unit, viewmodel, fx, mist,
   center: cityBox.getCenter(new THREE.Vector3()), radius: Math.max(citySize.x, citySize.z) * 0.6 });
 
+if (wildWest) { for (const m of wildWest.lamps) timeOfDay.panes.add(m); timeOfDay.set('dusk'); }
+
+bus.on('areaClear', () => { if (place === 'train') { train.leave(); ctx.civilians.clear(); ctx.barrels.clear(); } });   // the outlaws' train drops behind
+/** Next area is in the other place: zoom in, fade to black, change the place, fade back in. */
+ctx.placeFor = node => placeForArea(node);
+ctx.isPlace = name => place === name;
+ctx.setPlace = setPlace;
+//  The camera zooms in first; the black out starts near the end of the zoom, which carries on until the screen is black.
+const TRAVEL = { zoom: 1.2, black: 0.9, closeUp: 0.4 };       // seconds zooming before the black out, seconds to full black, how close (0.4 = 2.5x)
+let travel = null;                                            // { start } while zooming
+const travelZoom = () => { if (!travel) return 1; const k = Math.min(1, (performance.now() - travel.start) / 1000 / (TRAVEL.zoom + TRAVEL.black)); return 1 - (1 - TRAVEL.closeUp) * k * k * (3 - 2 * k); };
+function endTravel() { travel = null; camera.fov = BASE_FOV; camera.updateProjectionMatrix(); }
+ctx.fadeCut = (name, atBlack) => {
+  const trip = travel = { start: performance.now() };
+  setTimeout(() => { if (travel === trip) fadeEl.classList.remove('clear'); }, TRAVEL.zoom * 1000);
+  const ready = placeLoading[name] && !placeOf(name) ? Promise.race([placeLoading[name], new Promise(r => setTimeout(r, 12000))]) : null;   // very slow connection: carry on in town
+  setTimeout(async () => {
+    await ready;
+    if (travel !== trip) return;                              // a new game or the menu took over
+    endTravel();                                              // normal view again before the next spots are picked
+    if (atBlack()) requestAnimationFrame(() => requestAnimationFrame(() => fadeEl.classList.add('clear')));
+  }, (TRAVEL.zoom + TRAVEL.black) * 1000 + 50);
+};
+ctx.clearLeftovers = () => { enemies.clear(); fx.clear(); for (const d of debris) scene.remove(d.hat); debris.length = 0; };
+
 // ---------- Slow-motion finishers: the last outlaw of every wave, and every boss ----------
 let slowmo = null;
-const BASE_FOV = camera.fov;
 function startSlowmo(point, dur, scale) {
-  if (deadeye.active) return;
   slowmo = { t: 0, dur, scale, point: point ? point.clone() : null, env: 0 };
   document.body.classList.add('slowmo');
 }
@@ -1050,11 +1133,6 @@ bus.on('enemyKilled', ({ point }) => {
   startSlowmo(point, last ? 1.1 : 0.7, last ? 0.2 : 0.3);
 });
 bus.on('bossDefeated', ({ point }) => startSlowmo(point, 1.6, 0.15));
-// ---------- Deadeye: F (or tap the meter) ----------
-addEventListener('keydown', e => { if (running && e.code === 'KeyF' && !e.repeat) deadeye.activate(); });
-bus.on('deadeyeStart', () => { stopSlowmo(); document.body.classList.add('deadeye'); });
-bus.on('deadeyeEnd', () => document.body.classList.remove('deadeye'));
-
 // ---------- Area reward: pick 1 of 3 upgrades after each boss ----------
 const rewardEl = document.getElementById('reward');
 ctx.offerReward = (done) => {
@@ -1140,7 +1218,7 @@ function updateMenuCamera(dt) {
 function selectItem(el) { for (const m of menuItems) m.classList.toggle('sel', m === el); }
 function showMenu() {
   document.body.classList.add('in-menu'); menuEl.hidden = false; overlay.style.display = 'none'; document.body.classList.remove('result-on');
-  timeOfDay.set('dusk');
+  endTravel(); setPlace('town'); timeOfDay.set('dusk');
   menuCam.active = true; nextMenuView(); selectItem(startBtn); startBtn.focus({ preventScroll: true });
   showBest();
   audio.menuMusic.play();
@@ -1224,19 +1302,21 @@ function newGame() {
   for (const d of debris) scene.remove(d.hat); debris.length = 0;
   player.reset(); player.enabled = true;
   score.reset();
-  ctx.barrels.clear(); ctx.civilians.clear(); deadeye.reset(); resetPerks(ctx);
-  stopSlowmo(); document.body.classList.remove('deadeye'); rewardEl.hidden = true; rewardEl.classList.remove('open');
+  ctx.barrels.clear(); ctx.civilians.clear(); resetPerks(ctx);
+  stopSlowmo(); rewardEl.hidden = true; rewardEl.classList.remove('open');
   sfx.unlock();
   audio.music.start();                    // BGM fades in
   running = true;
-  timeOfDay.pickRandom();                 // daylight or night, at random every game
+  newTrip(['town', 'saloon', 'train'].filter(p => p === 'town' || placeOf(p)));    // places in random order; the first is one that has finished loading
+  endTravel(); if (!setPlace(placeForArea(1))) { train?.reset(); timeOfDay.pickRandom(); }   // (a new place picks day or night itself)
   encounter.start();
+  fadeEl.classList.add('clear');         // in case the last game ended during a fade
 }
 bus.on('gameOver', ({ reason }) => {
   if (!running) return;
   audio.music?.stop();                    // BGM fades out
   running = false; player.enabled = false; score.running = false;
-  deadeye.stop(); stopSlowmo(); document.body.classList.remove('deadeye');
+  stopSlowmo();
   const acc = player.shots ? Math.round(player.hits / player.shots * 100) : 0;
   const prevBest = loadBest(), newBest = score.score > 0 && (!prevBest || score.score > prevBest.score);
   if (newBest) saveBest({ score: score.score, area: encounter.node, kills: score.kills, date: new Date().toISOString().slice(0, 10) });
@@ -1273,8 +1353,9 @@ function updateCamera(realDt) {
   const env = slowmo?.point ? slowmo.env : 0;
   if (env > 0) lookTmp.lerp(slowmo.point, 0.3 * env);                                    // slow-mo: lean toward the kill
   camera.lookAt(lookTmp);
-  const fov = BASE_FOV * (1 - 0.16 * env);
+  const fov = BASE_FOV * (1 - 0.16 * env) * travelZoom();
   if (Math.abs(camera.fov - fov) > 1e-3) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  if (place === 'train') camera.position.y += train.bob;                                     // a gentle rattle over the rails
   shake.update(realDt); shake.apply(camera, unit);                                          // trauma on top, never accumulated
   cameraPunch.update(realDt); cameraPunch.apply(camera);                                    // per-shot micro punch
   camera.updateMatrixWorld();
@@ -1306,16 +1387,15 @@ function frame(dt) {
     if (k >= 1) stopSlowmo();
     else { slowmo.env = k < 0.7 ? Math.min(1, k / 0.08) : 1 - (k - 0.7) / 0.3; timeScale = THREE.MathUtils.lerp(1, slowmo.scale, slowmo.env); }
   }
-  if (deadeye.active) timeScale = Math.min(timeScale, DEADEYE.timeScale);
   dt *= timeScale;
   if (running) {
-    player.update(deadeye.active ? realDt : dt);   // Deadeye: the world slows, your gun doesn't
+    player.update(dt);
     encounter.update(dt);
     enemies.update(dt);
     ctx.barrels.update(dt);
     ctx.civilians.update(dt);
+    if (place === 'train') train.update(dt, ctx);
     score.update(dt);
-    deadeye.update(realDt);
   }
   fx.update(dt);
   viewmodel.update(realDt, {
@@ -1347,8 +1427,8 @@ function frame(dt) {
   viewmodel.render(renderer);                       // gun pass on top (depth cleared)
 }
 tick();
-window.__game = { ctx, audio, fx, shake, player, enemies, score, encounter, hud, bus, GANG, buildCowboy, pose, cityBox,
-  forceBoss: (id) => encounter.forceBoss(id), bosses: ctx.bosses, deadeye, startSlowmo,
+window.__game = { get train() { return train; }, ctx, audio, fx, shake, player, enemies, score, encounter, hud, bus, GANG, buildCowboy, pose, cityBox,
+  forceBoss: (id) => encounter.forceBoss(id), bosses: ctx.bosses, startSlowmo,
   step: (seconds, dt = 1 / 60) => { for (let t = 0; t < seconds; t += dt) frame(dt); },   // advance the game by hand (testing)
   setDebugCam: (v) => debugCam = v, get running() { return running; } };
 </script>

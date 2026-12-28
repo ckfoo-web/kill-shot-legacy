@@ -7,6 +7,7 @@
 // =====================================================================
 import * as THREE from 'three';
 import { sfx } from './audio.js';
+import { walkAt, walkLength } from './walkPath.js';
 import { buildLady } from './ladies.js';
 
 export const CIVILIAN = {
@@ -277,8 +278,8 @@ export class Civilian {
     const cam = ctx.camera.position;
     this.camYaw = faceYaw(this.spot, cam);
     if (this.entry?.type === 'side') {
-      this.from = this.entry.from.clone();
-      this.walkDur = Math.max(0.5, this.from.distanceTo(this.spot) / (CIVILIAN.walkSpeed * ctx.unit));
+      this.from = this.entry.from.clone(); this.via = this.entry.via || null;
+      this.walkDur = Math.max(0.5, walkLength(this.from, this.via, this.spot) / (CIVILIAN.walkSpeed * ctx.unit));
       c.root.position.copy(this.from);
     } else {
       this.from = null; this.drop = this.entry?.drop || 0.9 * ctx.unit; this.walkDur = 0.5;
@@ -302,8 +303,8 @@ export class Civilian {
     if (this.state === 'enter' || this.state === 'leave') {
       const k = Math.min(1, this.t / this.walkDur), kk = this.state === 'enter' ? k : 1 - k;
       if (this.from) {
-        o.position.lerpVectors(this.from, this.spot, kk);
-        o.rotation.y = this.state === 'enter' ? faceYaw(this.from, this.spot) : faceYaw(this.spot, this.from);
+        const yaw = walkAt(this.from, this.via, this.spot, kk, o.position);
+        o.rotation.y = this.state === 'enter' ? yaw : yaw + Math.PI;
         if (k > 0.85 && this.state === 'enter') o.rotation.y = this.camYaw;
         this.pose(dt, { walk: this.t * 1.6, hands: this.state === 'enter' ? 0.35 : 0, t: this.t });
       } else {
@@ -373,7 +374,7 @@ export class CivilianManager {
     if (!stage || this.alive.length) return true;
     const ctx = this.ctx, u = ctx.unit, eye = ctx.encounterEye(), street = eye.y - 1.6 * u;
     const busy = new Set(ctx.enemies.alive.map(e => e.spotObj));
-    const free = stage.spots.filter(s => !busy.has(s) && s.p.y - street < 0.5 * u && s.p.distanceTo(eye) > 5 * u
+    const free = stage.spots.filter(s => !busy.has(s) && s.p.y - street < 0.5 * u && s.p.distanceTo(eye) > (ctx.indoors ? 4 : 5) * u
       && !ctx.enemies.alive.some(e => e.c.root.position.distanceTo(s.p) < 1.2 * u));
     if (!free.length) return false;
     const c = new Civilian(ctx, this, free[Math.floor(Math.random() * free.length)]);

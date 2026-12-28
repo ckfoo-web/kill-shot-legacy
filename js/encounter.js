@@ -28,7 +28,7 @@ export class EncounterManager {
   reset() {
     this.state = NS.IDLE; this.node = 0; this.stage = null; this.plan = []; this.wave = -1;
     this.queue = []; this.walk = null; this.delay = 0; this.after = null; this.elapsed = 0;
-    this.boss = null; this.bossId = null; this.bossesBeaten = 0; this.pendingBoss = null;
+    this.boss = null; this.bossId = null; this.bossesBeaten = 0; this.pendingBoss = null; this.cut = null;
   }
   get waves() { return this.plan.length; }
   get remaining() { return this.queue.length + this.ctx.enemies.alive.length; }
@@ -40,6 +40,24 @@ export class EncounterManager {
   nextNode(first = false) {
     const ctx = this.ctx;
     this.node++;
+    const place = ctx.placeFor?.(this.node) ?? 'town', stays = !ctx.isPlace || ctx.isPlace(place);
+    if (first || stays) return this.goToStage(first);           // same place: walk to the next position
+    // the place changes every 2 areas (random order: js/saloon.js): zoom in, black out, and you're there
+    this.state = NS.MOVING; this.walk = null; const cut = this.cut = {};
+    ctx.player.setMoving(true); ctx.score.running = false;
+    ctx.bus.emit('moveStart', { node: this.node });
+    ctx.fadeCut(place, () => {
+      if (this.cut !== cut) return false;                       // a new game started, or back to the menu, meanwhile
+      ctx.clearLeftovers();
+      const changed = ctx.setPlace(place);
+      this.goToStage(true, changed);
+      if (changed) ctx.bus.emit('placeChange', { place, node: this.node });
+      return true;
+    });
+  }
+  /** Set up the next firing position: walk there, or be there at once (`cut`). */
+  goToStage(first = false, newPlace = false) {
+    const ctx = this.ctx;
     const st = ctx.makeStage(first ? null : this.cam.pos.clone()) || ctx.makeStage(null);
     this.stage = st; this.plan = waveplan(this.node); this.wave = -1; this.elapsed = 0; this.boss = null; this.bossId = null;
     this.areaEnemies = this.plan.flat().length;
@@ -48,23 +66,25 @@ export class EncounterManager {
     ctx.enemies.clearPickups();
     ctx.player.setMoving(true);
     ctx.score.running = false;
-    if (first || !st.path) { this.placeCamera(st); this.arrive(); return; }
+    if (first || !st.path) { this.placeCamera(st); this.arrive(newPlace ? 2.4 : 1.0); return; }
     const lens = st.path.slice(1).map((p, i) => p.distanceTo(st.path[i]));
     this.walk = { st, path: st.path, lens, total: lens.reduce((a, b) => a + b, 0), s: 0, settle: 0 };
     this.state = NS.MOVING;
     ctx.bus.emit('moveStart', { node: this.node });
   }
 
-  arrive() {
+  arrive(wait = 1.0) {
     const ctx = this.ctx;
     this.walk = null; this.state = NS.WAVE_GAP;
     this.placeCover();
-    ctx.barrels?.place(this.stage);                           // 1-2 powder barrels in the street
+    const st = this.stage, barrels = () => ctx.barrels?.place(st);   // 1-2 powder barrels in the street
+    if (st.atRest) st.atRest(barrels); else barrels();
+    if (st.untilReady) wait = Math.max(wait, st.untilReady());        // train: wait until the outlaws' train is alongside
     ctx.player.setMoving(false);
     ctx.bus.emit('moveEnd', { node: this.node });
     ctx.bus.emit('nodeReached', { node: this.node, waves: this.waves });
     if (this.forceOnArrive) { this.forceOnArrive = false; this.schedule(0.6, () => this.startBoss(this.pendingBoss)); return; }
-    this.schedule(1.0, () => this.startWave(0));
+    this.schedule(wait, () => this.startWave(0));
   }
 
   startWave(i) {
@@ -77,7 +97,7 @@ export class EncounterManager {
 
   update(dt) {
     const ctx = this.ctx;
-    if (this.state === NS.MOVING) return this.updateWalk(dt);
+    if (this.state === NS.MOVING) { if (this.walk) this.updateWalk(dt); return; }   // (no walk: fading to the next place)
     this.cam.look.lerp(this.cam.lookTarget, 1 - Math.exp(-8 * dt));
     if (this.delay > 0) { this.delay -= dt; if (this.delay <= 0 && this.after) { const f = this.after; this.after = null; f(); } return; }
     if (this.state === NS.BOSS) return this.updateBoss(dt);
@@ -202,6 +222,7 @@ export class EncounterManager {
   // Movement_State: walk the rail polyline, then swing round to the new firing line
   updateWalk(dt) {
     const w = this.walk, cam = this.cam, u = this.ctx.unit;
+    if (w.st.walkSpeed) return this.updateIndoorWalk(dt);
     const ramp = Math.min(1, w.s / (1.5 * u) + 0.4, (w.total - w.s) / (2 * u) + 0.3);
     w.s = Math.min(w.s + 8 * u * dt * ramp, w.total);
     let s = w.s, i = 0;
@@ -214,6 +235,28 @@ export class EncounterManager {
     cam.lookTarget.copy(ahead).lerp(w.st.look, ease(k));
     if (w.s >= w.total) { cam.lookTarget.copy(w.st.look); w.settle += dt; if (w.settle > 0.2) this.arrive(); }
     cam.look.lerp(cam.lookTarget, 1 - Math.exp(-6 * dt));
+  }
+
+  /** Indoors: a slower walk round the furniture. The head turns toward where he is going (never faster than a person
+   *  would), and swings round to the new firing line over the last steps. */
+  updateIndoorWalk(dt) {
+    const w = this.walk, cam = this.cam, u = this.ctx.unit, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+    const yawTo = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
+    const along = s => { let i = 0; s = Math.min(s, w.total); while (i < w.lens.length - 1 && s > w.lens[i]) { s -= w.lens[i]; i++; } return w.path[i].clone().lerp(w.path[i + 1], Math.min(1, s / w.lens[i])); };
+    if (w.yaw === undefined) { w.yaw = yawTo(cam.pos, cam.look); w.tilt = (cam.look.y - cam.pos.y) / Math.max(0.1, Math.hypot(cam.look.x - cam.pos.x, cam.look.z - cam.pos.z)); w.turn = 0; }
+    const ramp = Math.min(1, w.s / (1.2 * u) + 0.25, (w.total - w.s) / (1.2 * u) + 0.25);
+    w.s = Math.min(w.s + w.st.walkSpeed * u * dt * ramp, w.total);
+    cam.pos.copy(along(w.s));
+    const left = w.total - w.s, near = clamp(1 - left / (2.6 * u), 0, 1), endYaw = yawTo(w.st.pos, w.st.look);
+    const go = left > 0.3 * u ? yawTo(cam.pos, along(w.s + 1.5 * u)) : endYaw;                // look a few steps ahead
+    const want = near > 0 ? endYaw : go, max = w.st.turnSpeed || 2.4;                                             // radians a second
+    w.turn = lerp(w.turn, clamp(wrap(want - w.yaw) * 5, -max, max), 1 - Math.exp(-9 * dt));
+    w.yaw += w.turn * dt;
+    const endTilt = (w.st.look.y - w.st.pos.y) / Math.hypot(w.st.look.x - w.st.pos.x, w.st.look.z - w.st.pos.z);
+    w.tilt = lerp(w.tilt, near > 0 ? endTilt : -0.03, 1 - Math.exp(-4 * dt));
+    cam.look.set(cam.pos.x + Math.sin(w.yaw) * 10 * u, cam.pos.y + w.tilt * 10 * u, cam.pos.z + Math.cos(w.yaw) * 10 * u);
+    cam.lookTarget.copy(cam.look);
+    if (left <= 0) { w.settle += dt; if (Math.abs(wrap(endYaw - w.yaw)) < 0.03 || w.settle > (w.st.turnSpeed ? 4 : 2)) { cam.lookTarget.copy(w.st.look); this.arrive(); } }
   }
 
   // ---- the player's cover: a stack of crates just in front of the firing position ----

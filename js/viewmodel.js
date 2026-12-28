@@ -13,6 +13,7 @@
 // =====================================================================
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { STAGE_W, STAGE_H } from './stage.js';
 
 const { lerp } = THREE.MathUtils;
 const smooth = k => k * k * (3 - 2 * k);
@@ -112,7 +113,7 @@ export class WeaponViewModel {
     scene.environment = ctx.scene.environment;
     const fill = this.fill = new THREE.HemisphereLight(0xf4efe9, 0x8a7a6a, 2.0); scene.add(fill);
     const key = this.key = new THREE.DirectionalLight(0xfff4e6, 2.2); key.position.set(-0.4, 1, 1); scene.add(key);   // from over the shoulder so the faces we see are lit
-    this.camera = new THREE.PerspectiveCamera(ctx.camera.fov, innerWidth / innerHeight, 0.01, 10);
+    this.camera = new THREE.PerspectiveCamera(ctx.camera.fov, STAGE_W / STAGE_H, 0.01, 10);
     this.flashLight = new THREE.PointLight(0xffc060, 0, 1.2, 2); scene.add(this.flashLight);
 
     this.rig = new THREE.Group(); scene.add(this.rig);
@@ -134,7 +135,6 @@ export class WeaponViewModel {
     this.shellGeo = { brass: new THREE.CylinderGeometry(0.0045, 0.0045, 0.02, 6).rotateZ(Math.PI / 2), hull: new THREE.CylinderGeometry(0.009, 0.009, 0.045, 8).rotateZ(Math.PI / 2) };
     this.shellMat = { brass: new THREE.MeshStandardMaterial({ color: 0xd8a840, metalness: 0.8, roughness: 0.3 }), hull: new THREE.MeshStandardMaterial({ color: 0xb02a20, roughness: 0.6 }) };
 
-    addEventListener('resize', () => { this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); });
     ctx.bus.on('coverChanged', ({ inCover }) => inCover ? this.lowerWeapon() : this.readyWeapon());
     ctx.bus.on('weaponChanged', ({ weapon }) => this.setWeapon(weapon));
   }
