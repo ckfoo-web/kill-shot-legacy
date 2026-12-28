@@ -340,7 +340,7 @@ export class Civilian {
     if (!this.active) return;
     this.setState('dead'); this.deathYaw = this.c.root.rotation.y;
     for (const m of this.c.mats) m.emissive?.setHex(0x661010);
-    sfx.hurt?.();
+    sfx.civilianHit();
     this.ctx.bus.emit('civilianShot', { point: (point || this.spot).clone(), points: CIVILIAN.penaltyPoints, lives: CIVILIAN.penaltyLives });
   }
   dispose() { this.ctx.scene.remove(this.c.root); this.c.dispose?.(); }
@@ -378,7 +378,7 @@ export class CivilianManager {
       && !ctx.enemies.alive.some(e => e.c.root.position.distanceTo(s.p) < 1.2 * u));
     if (!free.length) return false;
     const c = new Civilian(ctx, this, free[Math.floor(Math.random() * free.length)]);
-    this.list.push(c);
+    this.list.push(c); sfx.civilianAppear();
     ctx.bus.emit('civilianAppear', { civilian: c });
     return true;
   }

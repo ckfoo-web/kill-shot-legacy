@@ -74,6 +74,9 @@ export const SOUNDS = {
     streakWindow: 0.8,         // kills this close together count as a multi-kill...
     streakStagger: 0.05,       // ...and each extra scream is delayed by this much
   },
+  // the townswoman you must not shoot
+  civilianAppear: { url: '_sound/woman_say_no.mp3', volume: 1.6, pitch: [0.98, 1.03], bus: 'voice', trimSilence: true, maxVoices: 1 },   // she steps out: "no!"
+  civilianHit:    { url: '_sound/woman_scream.mp3', volume: 1.6, pitch: [0.98, 1.03], bus: 'voice', trimSilence: true, maxVoices: 1 },   // she is shot or blown up
   // weapon-unlock announcer ("Machine Gun!" / "Shotgun!" / "Grenade!"); give a clip per weapon or leave null for the speech voice
   voice_mg:      { url: null, volume: 1.0, pitch: [1, 1], bus: 'voice' },
   voice_shotgun: { url: null, volume: 1.0, pitch: [1, 1], bus: 'voice' },

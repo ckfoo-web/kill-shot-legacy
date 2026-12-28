@@ -218,7 +218,7 @@ export class PlayerController {
   penalty(n = 1) {
     if (!this.enabled) return;
     this.lives -= n; this.invuln = PLAYER.hurtInvuln;
-    sfx.hurt(); this.ctx.triggerCameraShake?.(0.6, 0.2);
+    this.ctx.triggerCameraShake?.(0.6, 0.2);                       // (no grunt: she screams, js/civilian.js)
     this.ctx.bus.emit("playerHurt", { source: "civilian", critical: false });
     if (this.lives <= 0) this.ctx.bus.emit("gameOver", { reason: "lives" });
   }

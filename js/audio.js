@@ -393,7 +393,7 @@ class MusicChannel {
 // ---------------------------------------------------------------------
 export class AudioManager {
   constructor() {
-    this.ac = null; this.clips = {}; this.active = {}; this.lastPlay = {}; this.music = null;
+    this.ac = null; this.clips = {}; this.active = {}; this.lastPlay = {}; this.playing = {}; this.music = null;
     // player options (Option menu), remembered in this browser
     let s = {}; try { s = JSON.parse(localStorage.getItem('killShotLegacy.audio')) || {}; } catch {}
     this.musicOn = s.music !== false; this.sfxOn = s.sfx !== false;
@@ -546,10 +546,17 @@ export class AudioManager {
     const clip = this.clips[name];
     if (clip) {
       const src = ac.createBufferSource(); src.buffer = pick(clip); src.playbackRate.value = r;
-      src.connect(out); src.start(t); dur = src.buffer.duration / r;
+      src.connect(out); src.start(t); dur = src.buffer.duration / r; this.playing[name] = { src, out };
     } else dur = SYN[name]?.(this, t, out, r, o) ?? 0;
     live.push(t + dur); this.active[name] = live;
     return true;
+  }
+
+  /** Cut a playing clip short, with a quick fade so it doesn't click. */
+  stop(name) {
+    const p = this.playing[name]; if (!p) return;
+    p.out.gain?.setTargetAtTime(0, this.ac.currentTime, 0.02); p.src.stop(this.ac.currentTime + 0.1);
+    delete this.playing[name]; this.active[name] = [];
   }
 
   /**
@@ -641,6 +648,8 @@ export const sfx = {
   combo: level => audio.play('combo', { level }),
   clear: () => audio.play('clear'),
   hurt: () => audio.play('hurt'),
+  civilianAppear: () => audio.play('civilianAppear'),
+  civilianHit: () => { audio.stop('civilianAppear'); audio.play(audio.clips.civilianHit ? 'civilianHit' : 'hurt'); },   // her scream cuts off her "no!"
   thud: () => audio.play('thud'),
   hitConfirm: (kill = false) => audio.play('hitConfirm', { kill }),
   chip: () => audio.play('chip'),
