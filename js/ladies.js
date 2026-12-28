@@ -10,7 +10,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 export const LADIES = ['rancher_olive', 'scarlet_outlaw', 'homesteader_braid', 'settler_white', 'drifter_maroon'];
 const SCALE = 1.0;               // 1.85 m with the hat
 const WALK_RATE = 1.7;           // speeds the Walk clip up so the boots keep pace with CIVILIAN.walkSpeed
-const ARMS = /^(Shoulder|UpperArm|ForeArm|Hand|Basket)/;
+const ARMS = /^(Shoulder|UpperArm|ForeArm|Hand|Index|Middle|Ring|Pinky|Thumb|Basket)/;
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const protos = new Map();
@@ -79,15 +79,16 @@ export function buildLady(id) {
   for (const n in P.clips) act[n] = mixer.clipAction(P.clips[n]);
   act.Death.setLoop(THREE.LoopOnce).clampWhenFinished = true;
   let walk = null, hands = 1, dead = 0;
-  const ease = (v, to, dt) => v + Math.sign(to - v) * Math.min(Math.abs(to - v), dt / 0.22);
+  const ease = (v, to, dt, time = 0.22) => v + Math.sign(to - v) * Math.min(Math.abs(to - v), dt / time);
   /** Advance her clips: walking or standing, hands up or down. */
   const animate = (dt, { walking = false, handsUp = true, dying = false }) => {
     if (walk === null) { walk = walking ? 1 : 0; for (const n in act) if (n !== 'Death') act[n].play(); act.WalkBody.timeScale = act.WalkArms.timeScale = WALK_RATE; }
-    walk = ease(walk, walking ? 1 : 0, dt); hands = ease(hands, handsUp ? 1 : 0, dt);
+    walk = ease(walk, walking ? 1 : 0, dt); hands = ease(hands, handsUp ? 1 : 0, dt, 0.45);
     if (dying) { if (!dead) act.Death.reset().play(); dead = Math.min(1, dead + dt / 0.12); }
     const live = 1 - dead;
     act.WalkBody.setEffectiveWeight(walk * live); act.HandsUpBody.setEffectiveWeight((1 - walk) * live);
-    act.WalkArms.setEffectiveWeight((1 - hands) * live); act.HandsUpArms.setEffectiveWeight(hands * live);
+    const up = THREE.MathUtils.smoothstep(hands, 0, 1);                                                   // arms come down gently, not in a snap
+    act.WalkArms.setEffectiveWeight((1 - up) * live); act.HandsUpArms.setEffectiveWeight(up * live);
     if (dying) act.Death.setEffectiveWeight(dead);
     act.WalkBody.timeScale = act.WalkArms.timeScale = WALK_RATE;
     mixer.update(dt);
