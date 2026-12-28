@@ -10,6 +10,14 @@ import { BOSS } from './bossData.js';
 import { stage, STAGE_W, STAGE_H, HUD_ZOOM } from './stage.js';
 
 const UI = '_asset/ui/';
+// Fetch the title font as soon as the page opens. Browsers otherwise wait until its first use, so the first
+// title (WAVE 1/2) would appear in the backup font. Tries again if the connection drops.
+(async () => {
+  for (let i = 0; i < 5; i++) {
+    try { if ((await document.fonts.load("400 60px 'Bevan'", 'WAVE 1/2 Ñ')).length) return; } catch { /* offline: try again */ }
+    await new Promise(r => setTimeout(r, 1500 * (i + 1)));
+  }
+})();
 const clamp01 = v => Math.max(0, Math.min(1, v));
 const DISPLAY_NAME = { handgun: 'Hand Gun', mg: 'Machine Gun', shotgun: 'Shotgun', grenade: 'Grenade Launcher' };
 
